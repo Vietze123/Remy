@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Remy · Rezeptliste</title>
+  <style>
+    :root {color-scheme:light; --ink:#37253f; --muted:#65546c; --berry:#773959; --line:#decbdc; --paper:#fffafb; --tint:#f4e7f0}
+    * {box-sizing:border-box}
+    body {margin:0; background:linear-gradient(140deg,#f8e4e9,#efe7f6 48%,#e7ebfa); color:var(--ink); font:16px/1.5 system-ui,sans-serif; min-height:100vh}
+    main {max-width:72rem; margin:auto; padding:clamp(1rem,4vw,3rem)}
+    h1,h2 {font-family:Georgia,serif; font-weight:500; line-height:1.1}
+    h1 {font-size:clamp(2.35rem,7vw,4.75rem); margin:.18em 0 .12em; letter-spacing:-.04em}
+    .brand {color:var(--berry); font:italic 1.35rem Georgia,serif; margin:0}
+    .summary {margin:.6rem 0 1.5rem; color:var(--muted)}
+    form {background:var(--paper); padding:clamp(.9rem,2.5vw,1.5rem); border:1px solid var(--line); border-radius:1.2rem}
+    .fields {display:grid; grid-template-columns:2fr 1.2fr 1.15fr 1fr 1fr; gap:.65rem}
+    label {font-weight:650}
+    input,select,button {font:inherit; color:inherit; min-height:2.75rem}
+    input[type=search],input[type=number],select {width:100%; display:block; margin-top:.25rem; border:1px solid #ac8ca8; border-radius:.55rem; padding:.45rem .6rem; background:white}
+    :focus-visible {outline:3px solid #9c4575; outline-offset:2px}
+    fieldset {margin:1rem 0 0; border:0; padding:0}
+    legend {padding:0; font-weight:700; margin-bottom:.3rem}
+    .checks {display:flex; gap:.35rem .5rem; flex-wrap:wrap}
+    .checks label {display:flex; align-items:center; gap:.4em; cursor:pointer; min-height:2.75rem; padding:.28rem .6rem; border-radius:.55rem; background:var(--tint); font-weight:600; font-size:.9rem}
+    input[type=checkbox] {width:1.1rem; height:1.1rem; min-height:0; margin:0; accent-color:var(--berry)}
+    .actions {display:flex; align-items:center; flex-wrap:wrap; gap:.65rem; margin:1rem 0}
+    #count {margin:0 auto 0 0; font-weight:700}
+    button {border:1px solid #ac8ca8; border-radius:.65rem; padding:.45rem .85rem; background:var(--paper); cursor:pointer}
+    button#download {background:var(--berry); color:white; border-color:var(--berry)}
+    .table-wrap {border:1px solid var(--line); background:var(--paper); border-radius:.9rem; overflow:hidden}
+    table {width:100%; border-collapse:collapse; text-align:left}
+    th,td {padding:.62rem .72rem; vertical-align:top}
+    thead th {background:#583751; color:white}
+    tbody tr+tr {border-top:1px solid var(--line)}
+    tbody tr:nth-child(even) {background:#fbf2f7}
+    td {color:var(--muted)}
+    .time {white-space:nowrap}
+    details {margin-top:1rem; color:var(--muted)}
+    summary {cursor:pointer; font-weight:700; min-height:2.75rem; padding:.55rem 0}
+    .advanced {border-top:1px solid var(--line); color:inherit}
+    .advanced summary span {color:var(--berry); font-size:.88em}
+    .advanced-fields {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; margin-top:.4rem}
+    .ingredients {display:flex; flex-wrap:wrap; gap:.35rem; margin:.4rem 0 0; padding:0; list-style:none}
+    .ingredients button {background:var(--tint); font-size:.9rem; padding:.35rem .55rem; overflow-wrap:anywhere; text-align:left}
+    .hint {margin:.15rem 0 .4rem; color:var(--muted); font-size:.9rem}
+    .actions label {min-width:min(11rem,100%); font-size:.9rem}
+    .time span {display:block; font-size:.86rem}
+    a {color:#763552}
+    @media(max-width:850px) {
+      .fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+      .search {grid-column:1/-1}
+    }
+    @media(max-width:680px) {
+      .table-wrap {background:transparent; border:0}
+      table,tbody {display:block}
+      thead {position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
+      tbody tr,tbody tr:nth-child(even) {display:grid; grid-template-columns:minmax(0,1fr) auto; background:var(--paper); border:1px solid var(--line); border-radius:.7rem; padding:.58rem .75rem; margin-bottom:.45rem}
+      tbody th,tbody td {padding:.08rem 0}
+      tbody th {grid-column:1/-1; font-size:1.02rem}
+      td.categories {grid-column:1/-1; grid-row:3; font-size:.88rem; border-top:1px solid var(--line); margin-top:.3rem; padding-top:.28rem}
+      td.cuisine {grid-column:1; grid-row:2; padding-right:.4rem}
+      td.time {grid-column:2; grid-row:2}
+      .time span {font-size:.8rem}
+    }
+    @media print {
+      body {background:white}
+      form,.actions button {display:none}
+      tr {break-inside:avoid}
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="brand">Remy</p>
+      <h1>Rezeptliste</h1>
+      <p class="summary"><!-- RECIPE_SUMMARY --></p>
+    </header>
+    <form id="filters">
+      <div class="fields">
+        <label class="search">Gericht suchen<input id="search" type="search" placeholder="z. B. Kürbis oder Quesadilla"></label>
+        <label>Landesküche<select id="cuisine"><option value="">Alle Küchen</option></select></label>
+        <label>Rezeptart<select id="kind"><option value="">Alle Rezepte</option><option value="meal">Hauptgerichte</option><option value="snack">Snacks</option></select></label>
+        <label>Snack-Geschmack<select id="flavor"><option value="">Egal</option><option value="sweet">Süß</option><option value="savory">Herzhaft</option></select></label>
+        <label>Max. Gesamtzeit<select id="time"><option value="">Egal</option><option value="10">10 Min.</option><option value="15">15 Min.</option><option value="20">20 Min.</option><option value="25">25 Min.</option><option value="30">30 Min.</option><option value="45">45 Min.</option><option value="60">60 Min.</option></select></label>
+      </div>
+      <fieldset><legend>Suchkategorien</legend><div class="checks" id="checks"></div></fieldset>
+      <details class="advanced">
+        <summary>Nach Zutaten und Nährwerten filtern <span id="advanced-count"></span></summary>
+        <p class="hint">Ein Rezept muss alle gewünschten Zutaten enthalten. Ausgeschlossene Zutaten dürfen darin nicht vorkommen.</p>
+        <div class="advanced-fields">
+          <div><label for="include">Mit diesen Zutaten</label><select id="include" aria-describedby="include-list"><option value="">Zutat auswählen</option></select><ul class="ingredients" id="include-list"></ul></div>
+          <div><label for="exclude">Ohne diese Zutaten</label><select id="exclude" aria-describedby="exclude-list"><option value="">Zutat auswählen</option></select><ul class="ingredients" id="exclude-list"></ul></div>
+          <label>Max. kcal pro Portion<input type="number" min="0" step="any" inputmode="decimal" id="max-kcal" placeholder="z. B. 600"></label>
+          <label>Min. Eiweiß pro Portion (g)<input type="number" min="0" step="any" inputmode="decimal" id="min-protein" placeholder="z. B. 25"></label>
+        </div>
+        <p class="hint">Energie und Eiweiß sind geschätzte Werte pro Portion.</p>
+      </details>
+      <div class="actions"><label>Sortieren nach<select id="sort"><option value="name">Gericht A–Z</option><option value="time">Kürzeste Zeit</option><option value="protein">Meistes Eiweiß</option><option value="kcal">Wenigste Kalorien</option></select></label></div>
+    </form>
+    <div class="actions">
+      <p id="count" role="status" aria-live="polite"></p>
+      <button type="reset" form="filters">Filter zurücksetzen</button>
+      <button type="button" id="download">Treffer als CSV</button>
+    </div>
+    <p id="empty" hidden>Für diese Kombination gibt es keine Treffer.</p>
+    <div class="table-wrap">
+      <table aria-label="Remy-Rezepte">
+        <thead><tr><th scope="col">Gericht</th><th scope="col">Suchkategorien</th><th scope="col">Landesküche / Inspiration</th><th scope="col">Zeit und Nährwerte</th></tr></thead>
+        <tbody id="recipes"></tbody>
+      </table>
+    </div>
+    <details>
+      <summary>Wie die Kategorien und Küchen zugeordnet sind</summary>
+      <p>Die Suchkategorien entsprechen den Rezeptfiltern aus Remy. „Proteinreich“ beginnt bei 30 g geschätztem Protein pro Portion. „Unter 30 Minuten“ schließt genau 30 Minuten aus. Die Snack-Überraschung erlaubt bis zu 30 Minuten. Beide Zeitgrenzen enthalten Wartezeiten.</p>
+      <p>Die Gluten- und Laktosekategorien geben den Zutatenfilter der App wieder. Packungsangaben und mögliche Kreuzkontakte bitte separat prüfen.</p>
+      <p>Die Landesküche beschreibt die kulinarische Inspiration eines Remy-Rezepts. Gemeinsame Traditionen sind regional angegeben. „International“ steht für eine vielseitige Rezeptidee ohne klare Zuordnung. Couscous hat beispielsweise eine gemeinsame Tradition in mehreren nordafrikanischen Ländern. <a href="https://ich.unesco.org/en/RL/01602">UNESCO zur Couscous-Tradition</a></p>
+    </details>
+    <noscript>Aktiviere JavaScript, um die Rezeptliste anzuzeigen und zu filtern.</noscript>
+  </main>
+  <script>
+    const {recipes,ingredientNames} = /* RECIPE_DATA */;
+    const labels = {
+      vegetarian:'Vegetarisch', vegan:'Vegan', protein:'Proteinreich', quick:'Unter 30 Minuten',
+      gluten:'Glutenfreie Zutaten', lactose:'Laktosefreie Zutaten',
+    };
+    const form = document.getElementById('filters');
+    const byId = id => document.getElementById(id);
+    const ingredientFilters = {include:new Set(),exclude:new Set()};
+    const ingredientKeys = [...new Set(recipes.flatMap(recipe => recipe.ingredients))].sort((a,b) =>
+      ingredientNames[a].localeCompare(ingredientNames[b],'de'));
+    for (const [mode,selected] of Object.entries(ingredientFilters)) {
+      const picker = byId(mode);
+      for (const key of ingredientKeys) picker.add(new Option(ingredientNames[key],key));
+      picker.addEventListener('change',() => {
+        const key = picker.value;
+        if (!key) return;
+        ingredientFilters[mode === 'include' ? 'exclude' : 'include'].delete(key);
+        selected.add(key);
+        picker.value = '';
+        updateIngredientFilters();
+        render();
+      });
+    }
+
+    function updateIngredientFilters() {
+      for (const [mode,selected] of Object.entries(ingredientFilters)) {
+        const chips = document.createDocumentFragment();
+        for (const key of selected) {
+          const item = document.createElement('li');
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.textContent = ingredientNames[key] + ' ×';
+          remove.setAttribute('aria-label',ingredientNames[key] + ' aus ' + (mode === 'include' ? 'Mit diesen Zutaten' : 'Ohne diese Zutaten') + ' entfernen');
+          remove.addEventListener('click',() => {
+            selected.delete(key);
+            updateIngredientFilters();
+            byId(mode).focus();
+            render();
+          });
+          item.append(remove);
+          chips.append(item);
+        }
+        byId(mode + '-list').replaceChildren(chips);
+      }
+    }
+    const sortedCuisines = [...new Set(recipes.map(recipe => recipe.cuisine))].sort((a,b) => a.localeCompare(b,'de'));
+    for (const cuisine of sortedCuisines) byId('cuisine').add(new Option(cuisine,cuisine));
+    for (const [key,label] of Object.entries(labels)) {
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.value = key;
+      const wrapper = document.createElement('label');
+      wrapper.append(checkbox,label);
+      byId('checks').append(wrapper);
+    }
+
+    const normalize = value => value.toLocaleLowerCase('de').normalize('NFD').replace(/\p{M}/gu,'').replaceAll('ß','ss');
+    const searchable = new Map(recipes.map(recipe => [recipe,normalize(recipe.title)]));
+    const categories = recipe => [
+      recipe.kind === 'snack' ? 'Snack' : 'Hauptgericht',
+      ...(recipe.flavor === 'savory' ? ['Herzhaft'] : recipe.flavor === 'sweet' ? ['Süß'] : []),
+      ...Object.entries(labels).filter(([key]) => recipe.filters[key]).map(([,label]) => label),
+    ];
+    let matches = recipes;
+    const format = new Intl.NumberFormat('de',{maximumFractionDigits:1});
+    const comparators = {
+      time:(a,b) => a.time-b.time,
+      protein:(a,b) => b.protein-a.protein,
+      kcal:(a,b) => a.kcal-b.kcal,
+    };
+
+    function render() {
+      const query = normalize(byId('search').value).trim().split(/\s+/).filter(Boolean);
+      const cuisine = byId('cuisine').value;
+      const kind = byId('kind').value;
+      const flavor = byId('flavor').value;
+      const time = Number(byId('time').value);
+      const kcalField = byId('max-kcal');
+      const proteinField = byId('min-protein');
+      const maxKcal = kcalField.value !== '' && kcalField.validity.valid ? Number(kcalField.value) : Infinity;
+      const minProtein = proteinField.value !== '' && proteinField.validity.valid ? Number(proteinField.value) : 0;
+      const include = [...ingredientFilters.include];
+      const exclude = [...ingredientFilters.exclude];
+      const active = include.length + exclude.length + Number(maxKcal !== Infinity) + Number(proteinField.value !== '' && proteinField.validity.valid);
+      byId('advanced-count').textContent = active ? '· ' + active + ' aktiv' : '';
+      const selected = Array.from(byId('checks').querySelectorAll('input:checked'),input => input.value);
+      matches = recipes.filter(recipe =>
+        (!cuisine || recipe.cuisine === cuisine) && (!kind || recipe.kind === kind) &&
+        (!flavor || recipe.flavor === flavor) && (!time || recipe.time <= time) &&
+        recipe.kcal <= maxKcal && recipe.protein >= minProtein &&
+        include.every(key => recipe.ingredients.includes(key)) && exclude.every(key => !recipe.ingredients.includes(key)) &&
+        query.every(token => searchable.get(recipe).includes(token)) && selected.every(key => recipe.filters[key]));
+      const compare = comparators[byId('sort').value];
+      if (compare) matches.sort(compare);
+      const rows = document.createDocumentFragment();
+      for (const recipe of matches) {
+        const row = document.createElement('tr');
+        const name = document.createElement('th');
+        name.scope = 'row';
+        name.textContent = recipe.title;
+        row.append(name);
+        for (const [className,value] of [['categories',categories(recipe).join(' · ')],['cuisine',recipe.cuisine],['time',recipe.time+' Min.']]) {
+          const cell = document.createElement('td');
+          cell.className = className;
+          cell.textContent = value;
+          if (className === 'time') {
+            const nutrition = document.createElement('span');
+            nutrition.textContent = format.format(recipe.kcal) + ' kcal · ' + format.format(recipe.protein) + ' g Eiweiß';
+            cell.append(nutrition);
+          }
+          row.append(cell);
+        }
+        rows.append(row);
+      }
+      byId('recipes').replaceChildren(rows);
+      byId('count').textContent = matches.length + ' von ' + recipes.length + ' Rezepten';
+      byId('empty').hidden = matches.length !== 0;
+      byId('download').disabled = matches.length === 0;
+    }
+
+    const csvCell = value => '"' + String(value).replaceAll('"','""') + '"';
+    function toCsv(rows) {
+      const headers = ['Gericht','Rezeptart','Landesküche / Inspiration','Gesamtzeit (Min.)','Protein (g pro Portion)','Geschmack',...Object.values(labels),'Energie (kcal pro Portion)','Zutaten'];
+      const content = rows.map(recipe => [
+        recipe.title, recipe.kind === 'snack' ? 'Snack' : 'Hauptgericht', recipe.cuisine, recipe.time,
+        recipe.protein.toLocaleString('de'), recipe.flavor === 'savory' ? 'Herzhaft' : recipe.flavor === 'sweet' ? 'Süß' : '',
+        ...Object.keys(labels).map(key => recipe.filters[key] ? 'Ja' : 'Nein'),
+        recipe.kcal, recipe.ingredients.map(key => ingredientNames[key]).join(' · '),
+      ]);
+      return '\uFEFF'+[headers,...content].map(row => row.map(csvCell).join(';')).join('\r\n');
+    }
+    form.addEventListener('submit',event => event.preventDefault());
+    form.addEventListener('input',event => {
+      if (!Object.hasOwn(ingredientFilters,event.target.id)) render();
+    });
+    form.addEventListener('reset',() => {
+      for (const selected of Object.values(ingredientFilters)) selected.clear();
+      updateIngredientFilters();
+      requestAnimationFrame(render);
+    });
+    byId('download').addEventListener('click',() => {
+      const url = URL.createObjectURL(new Blob([toCsv(matches)],{type:'text/csv;charset=utf-8'}));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'Remy-Rezeptliste.csv';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url),1000);
+    });
+    render();
+  </script>
+</body>
+</html>

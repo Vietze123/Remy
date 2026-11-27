@@ -1,0 +1,407 @@
+const $=s=>document.querySelector(s);const $$=s=>[...document.querySelectorAll(s)];
+const fmt = n => Number(n.toFixed(2)).toLocaleString('de-DE');
+const days=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'];
+const today=new Date();const monday=new Date(today);monday.setDate(today.getDate()-(today.getDay()+6)%7);const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+let state={people:2,plans:{},checked:{},week:iso(monday),filter:'all',vegan:false,maxTime:0,timeFilterVersion:2};
+function storedRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function validDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T12:00:00');
+  return Number.isFinite(date.getTime()) && iso(date) === value;
+}
+
+try {
+  const saved = storedRecord(JSON.parse(localStorage.getItem('tellerliebe-v1')));
+  state = {...state,...saved};
+  state.people = Math.max(1,Math.min(12,Math.round(Number(state.people) || 2)));
+  state.plans = storedRecord(state.plans);
+  state.checked = storedRecord(state.checked);
+  state.week = validDate(state.week) ? state.week : iso(monday);
+  if (saved.timeFilterVersion !== 2 && state.maxTime === 60) state.maxTime = 0;
+  state.maxTime = [0,10,15,20,25,30,45,60].includes(state.maxTime) ? state.maxTime : 0;
+  state.timeFilterVersion = 2;
+  state.filter = ['all','vegetarian','quick','protein'].includes(state.filter) ? state.filter : 'all';
+} catch {}
+let view='discover',history=[],busy=false,pendingDay=null,detailPeople=state.people,detailId=null;
+const recipeIndex = new Map(RECIPES.map(recipe => [recipe.id, recipe]));
+const recipeById = id => recipeIndex.get(id);
+const safeMealKey = /^[a-zA-Z0-9._-]{1,100}$/;
+
+function validMeal(meal) {
+  return meal && recipeById(meal.id) && typeof meal.key === 'string' && safeMealKey.test(meal.key) &&
+    Number.isInteger(meal.day) && meal.day >= 0 && meal.day < days.length &&
+    Number.isInteger(meal.people) && meal.people >= 1 && meal.people <= 12;
+}
+
+function meals(week = state.week) {
+  const entries = state.plans[week];
+  return Array.isArray(entries) ? entries.filter(validMeal) : [];
+}
+
+function totalRecipeTime(recipe) {
+  return recipe.totalTime ?? recipe.time;
+}
+
+function timeLabel(recipe) {
+  const wait = totalRecipeTime(recipe) - recipe.time;
+  const waitLabel = wait % 60 === 0 ? `${fmt(wait / 60)} Std.` : `${fmt(wait)} Min.`;
+  return wait > 0 ? `${fmt(recipe.time)} Min. aktiv · ${waitLabel} Wartezeit` : `${fmt(recipe.time)} Min.`;
+}
+function save(){try{localStorage.setItem('tellerliebe-v1',JSON.stringify(state));}catch{toast('Speichern auf diesem Gerät ist gerade nicht möglich.');}}
+function toast(msg){$('#toast').textContent=msg;$('#toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('show'),3000)}
+function withinTimeFilter(recipe) {
+  return state.maxTime === 0 || totalRecipeTime(recipe) <= state.maxTime;
+}
+
+function available() {
+  return RECIPES.filter(recipe => dietFits(recipe) && kindFits(recipe) && withinTimeFilter(recipe) && advancedRecipeFits(recipe) &&
+    (state.filter !== 'vegetarian' || recipe.vegetarian) &&
+    (state.filter !== 'quick' || totalRecipeTime(recipe) < 30) &&
+    (state.filter !== 'protein' || recipe.nutrients[1] >= 30));
+}
+let recipeDeck = null;
+let deckPosition = 0;
+
+function shuffledRecipes(list, previousId) {
+  const shuffled = [...list];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  if (shuffled.length > 1 && shuffled[0].id === previousId) {
+    const j = 1 + Math.floor(Math.random() * (shuffled.length - 1));
+    [shuffled[0], shuffled[j]] = [shuffled[j], shuffled[0]];
+  }
+  return shuffled;
+}
+
+function resetRecipeDeck() {
+  recipeDeck = null;
+  deckPosition = 0;
+}
+
+function current() {
+  if (!recipeDeck) recipeDeck = shuffledRecipes(available());
+  return recipeDeck[deckPosition];
+}
+
+function advanceRecipeDeck() {
+  const previous = current();
+  if (!previous) return;
+  deckPosition++;
+  if (deckPosition === recipeDeck.length) {
+    recipeDeck = shuffledRecipes(recipeDeck, previous.id);
+    deckPosition = 0;
+  }
+}
+
+function rememberSwipe(deck, position, meal) {
+  history.push({deck, position, key: meal?.key, week: state.week});
+  if (history.length > 100) history.shift();
+}
+function macros(recipe) {
+  const columns = macroIndices.map(i => {
+    const value = recipe.nutrients[i];
+    const percent = nutrientPercent(i, value);
+    return `<div class="macro"><div class="macro-value">${fmt(value)}<small>${NUTRIENTS[i][1]}</small></div>
+      <div class="macro-label">${NUTRIENTS[i][0]}</div><div class="bar"><span style="width:${Math.min(100, percent)}%"></span></div>
+      <div class="macro-percent">${percent} %</div></div>`;
+  });
+  return `<div class="macro-grid">${columns.join('')}</div><p class="macro-legend">${goalLabel()}</p>`;
+}
+function renderCard(){let r=current();const card=$('#recipe-card');card.className='recipe-card';card.style.transform='';if(!r){card.innerHTML='<div class="empty"><h2>Gerade kein Treffer.</h2><p>Gluten- und Laktosefilter bleiben aktiv. Du kannst die übrigen Filter zurücksetzen.</p><button class="primary" id="reset-filters">Weitere Filter zurücksetzen</button></div>';$('#reset-filters').onclick=()=>{state.filter='all';state.vegan=false;state.recipeKind='all';state.maxTime=0;state.advancedRecipeFilters=normalizeRecipeFilters();resetRecipeDeck();save();render();};return}card.innerHTML=`<div class="swipe-stamp" aria-hidden="true"></div><div class="food-image"><img src="${photo(r)}" alt="${r.title} – Serviervorschlag" draggable="false"><span class="photo-credit">${r.sharedPhoto ? "KI-Beispielfoto der Rezeptgruppe" : r.asset ? 'KI-Serviervorschlag' : 'Serviervorschlag · Unsplash'}</span></div><div class="card-content"><p class="recipe-meta">${timeLabel(r)}${r.kind === "snack" ? " · Snack" : ""}${r.vegan ? " · Vegan" : r.vegetarian ? " · Vegetarisch" : ""}</p><h2>${r.title}</h2><p class="recipe-description">${r.description}</p><div class="nutrition-head">Nährwerte <span>Pro Portion · geschätzt</span></div>${macros(r)}</div>`;}
+function renderMini(){const list=meals(),count=new Set(list.map(m=>m.day)).size;$('#nav-count').textContent=list.length;$('#week-progress').innerHTML=`<div class="progress-top"><span>${count} von 7 Tagen geplant</span><strong>${count===7?'Woche geplant':''}</strong></div><div class="week-progress-bar"><span style="width:${count/7*100}%"></span></div>`;$('#mini-week').innerHTML=days.map((d,i)=>{const m=list.find(m=>m.day===i);return `<div class="mini-day"><span class="day-abbr">${d.slice(0,2)}</span>${m?`<button class="mini-meal" data-detail="${m.id}" data-meal="${m.key}"><img src="${photo(recipeById(m.id),100)}" alt=""><span>${recipeById(m.id).title}${list.filter(x=>x.day===i).length>1?' + weitere':''}</span></button>`:`<button class="day-placeholder" data-add-day="${i}">Noch offen <span>＋</span></button>`}</div>`}).join('');}
+function renderWeek() {
+  const list = meals();
+  $('#week-date').value = state.week;
+  $('#full-week').innerHTML = days.map((day,i) => `<article class="week-row"><div class="week-day">${day}<div class="muted">${dateForDay(i)}</div></div>
+    <div class="week-meals">${list.filter(meal => meal.day === i).map(renderPlannedMeal).join('')}
+    <button class="add-day" data-add-day="${i}">+ Gericht entdecken</button></div></article>`).join('');
+  $('#week-summary').innerHTML = list.length ? `<div class="summary-box"><strong>${list.length} Einträge · ${new Set(list.map(meal => meal.day)).size} geplante Tage</strong></div>` : '';
+}
+
+function renderPlannedMeal(meal) {
+  const recipe = recipeById(meal.id);
+  const leftovers = isLeftover(meal);
+  const reserved = leftovers ? 0 : reservedLeftovers(state.week,meal.key);
+  const label = leftovers ? 'Reste · schon eingeplant zum Kochen' : reserved ? `${reserved} Portionen für Reste reserviert` : timeLabel(recipe);
+  return `<div class="week-meal"><img src="${photo(recipe,180)}" alt=""><div class="week-meal-title">
+    <button data-detail="${recipe.id}" data-meal="${meal.key}">${recipe.title}</button><small>${label} · ${recipe.nutrients[0]} kcal / Portion</small></div>
+    <div class="portions"><button data-adjust="${meal.key}" data-delta="-1" aria-label="Eine Portion weniger">−</button><span>${meal.people} Port.</span>
+    <button data-adjust="${meal.key}" data-delta="1" aria-label="Eine Portion mehr">+</button></div>
+    <select data-move="${meal.key}" aria-label="Tag ändern">${days.map((day,i)=>`<option value="${i}" ${i===meal.day?'selected':''}>${day}</option>`).join('')}</select>
+    ${!leftovers ? `<button class="cook-shortcut" data-cook-meal="${meal.key}">Kochen</button><button class="cook-secondary" data-leftover="${meal.key}">Reste</button>` : ''}
+    ${eatenButton(recipe.id)}<button class="remove" data-remove="${meal.key}" aria-label="Gericht entfernen">×</button></div>`;
+}
+function dateForDay(day){const d=new Date(state.week+'T12:00:00');d.setDate(d.getDate()+day);return d.toLocaleDateString('de-DE',{day:'numeric',month:'short'})}
+function shopping() {
+  const totals = {};
+  for (const meal of meals()) {
+    if (isLeftover(meal)) continue;
+    for (const [id,amount] of Object.entries(recipeById(meal.id).ingredients)) {
+      totals[id] = (totals[id] || 0) + amount * meal.people;
+    }
+  }
+  return Object.entries(totals).map(([id,required]) => {
+    const [name,unit,group] = INGREDIENTS[id];
+    const fromStock = Math.min(required,inventoryAmount(id));
+    return {id,name,unit,group,required,fromStock,qty:Math.max(0,required-fromStock)};
+  }).filter(item => item.qty > 1e-8);
+}
+function renderShop(){const items=shopping();$('#shopping-count').textContent=`${items.length} Zutaten für ${meals().length} Gerichte`;$('#copy-list').disabled=!items.length;if(!items.length){if(meals().length){$('#shopping-list').innerHTML='<div class="empty"><h2>Für diese Woche ist kein Einkauf nötig.</h2><p>Die Vorräte decken deinen Bedarf, oder es stehen nur Reste im Plan.</p><button class="cook-secondary" data-stock-open="true">Vorräte ansehen</button></div>';return}$('#shopping-list').innerHTML='<div class="empty"><h2>Dein Einkauf beginnt mit Appetit.</h2><p>Plane dein erstes Gericht. Die Zutaten landen dann automatisch hier.</p><button class="primary" data-view="discover">Gerichte entdecken</button></div>';return}const groups=[...new Set(items.map(x=>x.group))];$('#shopping-list').innerHTML=groups.map(g=>`<div class="shopping-group"><h3>${g}</h3>${items.filter(x=>x.group===g).map(x=>`<label class="shopping-item"><input type="checkbox" data-check="${x.id}" ${state.checked[state.week+'|'+x.id]?'checked':''}><span>${x.name}</span><b>${fmt(x.qty)} ${x.unit}${x.fromStock ? `<small class="stock-note">${fmt(x.fromStock)} ${x.unit} vorrätig</small>` : ''}</b></label>`).join('')}</div>`).join('')}
+function render(){renderCard();renderMini();plannerFilterSummary();if(view==='week')renderWeek();if(view==='shop')renderShop();if(view==='cook')renderCook();if(view==='balance')renderDailyBalance();$('#people-label').textContent=`${state.people} ${state.people===1?'Person':'Personen'}`;$$('[data-filter]').forEach(b=>b.classList.toggle('selected',b.dataset.filter===state.filter));}
+function setView(nextView) {
+  const pages = {
+    balance: ['Tagesbilanz', 'Deine Tagesbilanz', 'Was du heute gegessen hast.'],
+    discover: ['Entdecken', 'Rezepte entdecken', ''],
+    week: ['Wochenplan', 'Wochenplan', 'Portionen und Tage deiner geplanten Gerichte ändern.'],
+    shop: ['Einkaufsliste', 'Einkaufsliste', 'Hake ab, was schon im Korb ist.'],
+    cook: ['Kochen', 'Kochen', 'Wähle ein Gericht aus deinem Wochenplan.'],
+  };
+  if (!Object.hasOwn(pages,nextView)) return;
+  if (nextView !== 'discover') pendingDay = null;
+  view = nextView;
+  document.body.dataset.view = view;
+  const [name, title, subtitle] = pages[view];
+  $('#crumb').textContent = name;
+  $('#page-title').innerHTML = title;
+  $('#page-subtitle').textContent = subtitle;
+  for (const page of Object.keys(pages)) $('#'+page+'-view').hidden = page !== view;
+  for (const link of $$('[data-view]')) link.classList.toggle('active', link.dataset.view === view);
+  render();
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+function uncheckIncreasedIngredients(recipe) {
+  for (const id of Object.keys(recipe.ingredients)) delete state.checked[state.week+'|'+id];
+}
+
+function addRecipe(id,people=state.people,day=pendingDay,onAssigned) {
+  const recipe = recipeById(id);
+  if (!recipe || !Number.isInteger(people) || people < 1 || people > 12) return false;
+  const list = meals();
+  if (day === null) {
+    day = days.findIndex((_,i) => !list.some(meal => meal.day === i));
+    if (day === -1) { openAssign(id,people,onAssigned); return false; }
+  }
+  if (!Number.isInteger(day) || day < 0 || day >= days.length) return false;
+  const meal = {id,people,day,key:globalThis.crypto?.randomUUID?.() || String(Date.now())+Math.random()};
+  state.plans[state.week] = [...list,meal];
+  uncheckIncreasedIngredients(recipe);
+  pendingDay = null;
+  save();
+  renderMini();
+  toast(`Auf dem Plan: ${days[day]} · ${people} ${people===1?'Person':'Personen'}`);
+  return meal;
+}
+function openAssign(id, people, onAssigned) {
+  openModal(`<h2>Tag auswählen</h2><p class="muted">Alle Tage sind schon belegt. Du kannst ein weiteres Gericht hinzufügen.</p>
+    <label class="field">Tag<select id="assign-day">${days.map((day,i) => `<option value="${i}">${day}</option>`).join('')}</select></label>
+    <button class="primary full-width" id="assign-save">Gericht hinzufügen</button>`);
+  $('#assign-save').onclick = () => {
+    const meal = addRecipe(id, people, Number($('#assign-day').value));
+    if (!meal) return;
+    onAssigned?.(meal);
+    $('#modal').close();
+    render();
+  };
+}
+function swipe(liked) {
+  const recipe = current();
+  if (busy || !recipe) return;
+  const deck = recipeDeck;
+  const position = deckPosition;
+  const accepted = meal => {
+    rememberSwipe(deck, position, meal);
+    if (recipeDeck === deck) advanceRecipeDeck();
+  };
+  const meal = liked ? addRecipe(recipe.id, state.people, pendingDay, accepted) : null;
+  if (liked && !meal) return;
+  rememberSwipe(deck, position, meal);
+  busy = true;
+  $('#recipe-card').classList.add(liked ? 'leaving-right' : 'leaving-left');
+  setTimeout(() => {
+    if (recipeDeck === deck) advanceRecipeDeck();
+    renderCard();
+    busy = false;
+  }, 240);
+}
+function undo() {
+  if (busy) return;
+  const last = history.at(-1);
+  if (!last) { toast('Noch kein Swipe zum Zurücknehmen.'); return; }
+  if (last.key && !canRemoveMeal(last.week,last.key)) return;
+  history.pop();
+  if (last.key) {
+    clearCookProgress(last.key, last.week);
+    state.plans[last.week] = meals(last.week).filter(meal => meal.key !== last.key);
+  }
+  const activeRecipes = new Set(available().map(recipe => recipe.id));
+  const sameFilter = last.deck.length === activeRecipes.size && last.deck.every(recipe => activeRecipes.has(recipe.id));
+  if (sameFilter) {
+    recipeDeck = last.deck;
+    deckPosition = last.position;
+  }
+  save();
+  render();
+  toast('Letzter Swipe zurückgenommen.');
+}
+function openModal(html){$('#modal-content').innerHTML=html;if(!$('#modal').open)$('#modal').showModal()}
+let detailMode = "recipe";
+function detail(id,people=state.people,mode="recipe"){detailId=id;detailPeople=people;detailMode=mode;drawDetail()}
+function drawDetail(){const r=recipeById(detailId);openModal(`${plannerDetailBack ? '<button class="cook-secondary" data-planner-return="true">Zurück zu den Vorschlägen</button>' : ''}${detailMode === 'surprise' ? '<div class="snack-surprise-heading"><strong>Snack-Überraschung</strong><button class="cook-secondary" data-snack-again="true">Anderer Snack</button></div>' : ''}<div class="eyebrow">${timeLabel(r)} · ${r.kind === 'snack' ? 'Snack' : 'Hauptgericht'}</div><h2>${r.title}</h2><div class="routine-actions">${favoriteButton(r.id)}${eatenButton(r.id)}</div><p class="muted">${r.description}</p><img class="detail-photo" src="${photo(r,800)}" alt="${r.title} – Serviervorschlag"><div class="detail-tools"><strong>Zutaten</strong><div class="portions"><button id="detail-minus" aria-label="Eine Person weniger">−</button><span>${detailPeople} ${detailPeople===1?'Person':'Personen'}</span><button id="detail-plus" aria-label="Eine Person mehr">+</button></div></div>${Object.entries(r.ingredients).map(([id,q])=>`<div class="ingredient"><span>${INGREDIENTS[id][0]}</span><strong>${fmt(q*detailPeople)} ${INGREDIENTS[id][1]}</strong></div>`).join('')}<h3>So wird’s lecker</h3><ol class="steps">${r.steps.map(s=>`<li>${s}</li>`).join('')}</ol><h3>Nährwerte pro Portion</h3><div class="nutrient-row"><b>Nährstoff</b><b>Menge</b><b>Tageswert</b></div>${NUTRIENTS.map(([name,unit,ref],i)=>`<div class="nutrient-row"><span>${name}</span><strong>${fmt(r.nutrients[i])} ${unit}</strong><span>${nutrientPercent(i,r.nutrients[i]) !== null ? nutrientPercent(i,r.nutrients[i]) + ' %' : '–'}</span></div>`).join('')}<p class="detail-source">Geschätzte Nährwerte, abhängig von Produkt und Zubereitung. Portionsänderungen skalieren die Zutaten; die Werte pro Portion bleiben gleich. Referenzmenge für einen durchschnittlichen Erwachsenen: 8.400 kJ / 2.000 kcal. Die Prozente beziehen sich auf deine eigenen Tageswerte, sofern eingestellt, sonst auf die EU-Referenz. Für Ballaststoffe ist hier keine EU-Referenz hinterlegt. Vitamine und Mineralstoffe sind mangels verlässlicher Rezeptdaten nicht ausgewiesen.<br><a href="https://eur-lex.europa.eu/eli/reg/2011/1169/2018-01-01/eng" target="_blank" rel="noopener">Quelle: EU-Verordnung 1169/2011, Anhang XIII</a> · Foto: ${r.sharedPhoto ? "KI-Beispielfoto der Rezeptgruppe" : r.asset ? 'KI-Serviervorschlag' : 'illustrativer Serviervorschlag (Unsplash)'}.</p><button id="detail-add" class="primary full-width">Für ${detailPeople} ${detailPeople===1?'Person':'Personen'} einplanen</button>`);$('#detail-minus').onclick=()=>{detailPeople=Math.max(1,detailPeople-1);drawDetail()};$('#detail-plus').onclick=()=>{detailPeople=Math.min(12,detailPeople+1);drawDetail()};$('#detail-add').onclick=()=>{const m=addRecipe(r.id,detailPeople,detailMode === 'discovery' ? pendingDay : null);if(m){$('#modal').close();render()}}}
+document.addEventListener('click',e=>{const b=e.target.closest('button, a[data-view]');if(!b)return;if(b.dataset.cookMeal){selectCookMeal(b.dataset.cookMeal);setView('cook');return}if(b.dataset.view){e.preventDefault();setView(b.dataset.view);return}if(b.dataset.filter){state.filter=b.dataset.filter;resetRecipeDeck();save();render();return}if(b.dataset.detail){const m=meals().find(x=>x.key===b.dataset.meal);detail(b.dataset.detail,m?.people||state.people);return}if(b.dataset.addDay!==undefined){pendingDay=Number(b.dataset.addDay);setView('discover');toast(`Dein nächster Swipe plant für ${days[pendingDay]}.`);return}if(b.dataset.adjust){const m=meals().find(x=>x.key===b.dataset.adjust);if(m){const next=Math.max(1,Math.min(12,m.people+Number(b.dataset.delta)));if(!allowedPortions(m,next)){toast('Die für Reste reservierten Portionen müssen zum Kochplan passen.');return}if(next>m.people&&!isLeftover(m))uncheckIncreasedIngredients(recipeById(m.id));m.people=next;save();render()}return}if(b.dataset.remove){if(!canRemoveMeal(state.week,b.dataset.remove))return;clearCookProgress(b.dataset.remove);state.plans[state.week]=meals().filter(m=>m.key!==b.dataset.remove);save();render();toast('Gericht aus dem Plan entfernt.')}});
+document.addEventListener('change',e=>{if(e.target.dataset.move){const m=meals().find(x=>x.key===e.target.dataset.move);const day=Number(e.target.value);if(!m||!Number.isInteger(day)||day<0||day>=days.length)return;if(!allowedMealDay(m,day)){toast('Reste müssen nach dem Kochtag liegen.');render();return}m.day=day;save();render()}if(e.target.dataset.check){state.checked[state.week+'|'+e.target.dataset.check]=e.target.checked;save()}});
+$('#skip').onclick=()=>swipe(false);$('#like').onclick=()=>swipe(true);$('#detail').onclick=()=>{if(current())detail(current().id,state.people,'discovery')};$('#undo').onclick=undo;
+$('#week-date').onchange=e=>{if(!validDate(e.target.value))return;const d=new Date(e.target.value+'T12:00:00');d.setDate(d.getDate()-(d.getDay()+6)%7);state.week=iso(d);pendingDay=null;save();render()};
+$('.close-modal').onclick=()=>$('#modal').close();$('#modal').addEventListener('click',e=>{if(e.target===$('#modal')){const rect=$('#modal').getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)$('#modal').close()}});
+$('#people-open').onclick=()=>{openModal(`<h2>Wie viele essen mit?</h2><p class="muted">Diese Personenzahl gilt für neue Gerichte. Bereits geplante Portionen kannst du direkt im Wochenplan ändern.</p><label class="field">Personen<input id="people-input" type="number" min="1" max="12" value="${state.people}"></label><button class="primary full-width" id="save-people">Übernehmen</button>`);$('#save-people').onclick=()=>{let n=Number($('#people-input').value);if(!Number.isInteger(n)||n<1||n>12){toast('Bitte 1 bis 12 Personen eingeben.');return}state.people=n;save();render();$('#modal').close()}};
+$('#copy-list').onclick=async()=>{const text='Remy – Einkaufsliste\nWoche ab '+state.week+'\n\n'+shopping().map(x=>(state.checked[state.week+'|'+x.id]?'☑':'☐')+' '+fmt(x.qty)+' '+x.unit+' '+x.name).join('\n');try{await navigator.clipboard.writeText(text);toast('Einkaufsliste kopiert.')}catch{openModal('<h2>Deine Einkaufsliste</h2><p class="muted">Markiere die Liste zum Kopieren.</p><textarea id="copy-fallback" style="width:100%;min-height:280px;font:14px monospace"></textarea>');$('#copy-fallback').value=text;$('#copy-fallback').select()}};
+let swipeStart = null;
+const card = $('#recipe-card');
+
+function clearSwipeGesture() {
+  swipeStart = null;
+  card.style.transform = '';
+  const stamp = card.querySelector('.swipe-stamp');
+  if (stamp) stamp.style.opacity = 0;
+}
+
+card.addEventListener('pointerdown', event => {
+  if (swipeStart || busy || event.isPrimary === false || event.target.closest('button') ||
+    (event.pointerType === 'mouse' && event.button !== 0)) return;
+  swipeStart = {x:event.clientX,y:event.clientY,id:event.pointerId};
+});
+card.addEventListener('pointermove', event => {
+  if (swipeStart?.id !== event.pointerId) return;
+  const dx = event.clientX - swipeStart.x;
+  const dy = event.clientY - swipeStart.y;
+  if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx)) { clearSwipeGesture(); return; }
+  if (Math.abs(dx) <= 12 || Math.abs(dx) <= Math.abs(dy)) return;
+  card.style.transform = `translateX(${dx*.65}px) rotate(${dx/25}deg)`;
+  const stamp = card.querySelector('.swipe-stamp');
+  if (!stamp) return;
+  stamp.textContent = dx > 0 ? 'AB IN DEN PLAN' : 'WEITER';
+  stamp.style.opacity = Math.min(1,Math.abs(dx)/110);
+  stamp.style.color = dx > 0 ? '#f5d8e9' : '#e6e6ff';
+});
+window.addEventListener('pointerup',event => {
+  if (swipeStart?.id !== event.pointerId) return;
+  const dx = event.clientX-swipeStart.x;
+  const dy = event.clientY-swipeStart.y;
+  clearSwipeGesture();
+  if (view === 'discover' && !$('#modal').open && Math.abs(dx)>85 && Math.abs(dx)>Math.abs(dy)*1.2) swipe(dx>0);
+});
+window.addEventListener('pointercancel',event => {
+  if (swipeStart?.id === event.pointerId) clearSwipeGesture();
+});
+document.addEventListener('keydown',e=>{if($('#modal').open||view!=='discover'||['INPUT','SELECT','TEXTAREA','BUTTON'].includes(document.activeElement.tagName))return;if(e.key==='ArrowRight'){e.preventDefault();swipe(true)}if(e.key==='ArrowLeft'){e.preventDefault();swipe(false)}});
+// Cooking progress belongs to the planned meal, even if its day or portions change.
+const cooking = storedRecord(state.cooking);
+state.cooking = cooking;
+const selectedCookMeals = new Map();
+
+function cookProgressKey(mealKey, week = state.week) {
+  return `${week}|${mealKey}`;
+}
+
+function clearCookProgress(mealKey, week = state.week) {
+  delete cooking[cookProgressKey(mealKey, week)];
+  if (selectedCookMeals.get(week) === mealKey) selectedCookMeals.delete(week);
+}
+
+function selectCookMeal(key) {
+  selectedCookMeals.set(state.week, key);
+}
+
+function cookStep(meal, recipe) {
+  const step = Number(cooking[cookProgressKey(meal.key)]);
+  return Number.isInteger(step) ? Math.max(-1, Math.min(step, recipe.steps.length)) : -1;
+}
+
+function cookIngredientRows(recipe, people, step) {
+  const entries = step < 0 ? Object.keys(recipe.ingredients) : COOK_GROUPS[recipe.id][step];
+  return entries.map(entry => {
+    const [name, amount = 1, unit] = typeof entry === 'string' ? [entry] : entry;
+    if (Object.hasOwn(recipe.ingredients, name)) {
+      const [label, measure] = INGREDIENTS[name];
+      return `<li><span>${label}</span><strong>${fmt(recipe.ingredients[name] * amount * people)} ${measure}</strong></li>`;
+    }
+    const quantity = unit ? `${fmt(amount * people)} ${unit}` : typeof amount === 'string' ? amount : '';
+    return `<li><span>${name}</span>${quantity ? `<strong>${quantity}</strong>` : ''}</li>`;
+  }).join('');
+}
+
+function renderCook() {
+  const content = $('#cook-content');
+  const planned = meals().filter(meal => !isLeftover(meal)).sort((a, b) => a.day - b.day);
+  if (!planned.length) {
+    content.innerHTML = `<div class="empty cook-empty"><h2>Für diese Woche ist noch kein Gericht zum Kochen geplant.</h2>
+      <button class="primary" data-view="week">Zum Wochenplan</button></div>`;
+    return;
+  }
+
+  const selectedKey = selectedCookMeals.get(state.week);
+  const mealIndex = planned.findIndex(meal => meal.key === selectedKey);
+  const selectedIndex = mealIndex >= 0 ? mealIndex : 0;
+  const meal = planned[selectedIndex];
+  const recipe = recipeById(meal.id);
+  const step = cookStep(meal, recipe);
+  const total = recipe.steps.length;
+  const overview = step === -1;
+  const finished = step === total;
+  const people = `${meal.people} ${meal.people === 1 ? 'Person' : 'Personen'}`;
+  const options = planned.map((entry, index) =>
+    `<option value="${index}" ${index === selectedIndex ? 'selected' : ''}>${days[entry.day]} · ${recipeById(entry.id).title}</option>`);
+  const ingredients = finished ? '' : cookIngredientRows(recipe, meal.people, step);
+  const ingredientHeading = overview ? 'cook-step-heading' : 'cook-ingredients-title';
+  const ingredientList = ingredients ? `<section class="cook-ingredients" aria-labelledby="${ingredientHeading}">
+    <h3 id="${ingredientHeading}" ${overview ? 'tabindex="-1"' : ''}>${overview ? `Zutaten für ${people}` : 'Für diesen Schritt'}</h3>
+    <ul>${ingredients}</ul>
+  </section>` : '';
+  content.innerHTML = `<label class="field cook-picker">Gericht aus dem Wochenplan
+      <select id="cook-meal">${options.join('')}</select></label>
+    <article class="cook-card" aria-labelledby="cook-title">
+      <p class="cook-meta">${days[meal.day]}, ${dateForDay(meal.day)} · ${people} · ${timeLabel(recipe)}</p>
+      <h2 id="cook-title">${recipe.title}</h2>
+      <img class="cook-photo" src="${photo(recipe, 800)}" alt="Serviervorschlag für ${recipe.title}">
+      ${overview ? ingredientList : `<div class="cook-step">
+        <progress value="${step}" max="${total}" aria-label="Abgeschlossene Kochschritte"></progress>
+        <h3 id="cook-step-heading" tabindex="-1">${finished ? 'Fertig gekocht!' : `Schritt ${step + 1} von ${total}`}</h3>
+        ${ingredientList}
+        <p>${finished ? 'Guten Appetit!' : recipe.steps[step]}</p>${finished ? '' : timerControls(recipe.steps[step])}
+      </div>`}
+      <div class="routine-actions">${eatenButton(recipe.id)}<button class="cook-secondary" data-leftover="${meal.key}">Reste einplanen</button></div>
+      <div class="cook-buttons">
+        ${overview ? '' : `<button class="cook-secondary" id="cook-prev">${step === 0 ? 'Zutatenübersicht' : 'Zurück'}</button>`}
+        <button class="primary" id="cook-next">${overview ? 'Kochen starten' : finished ? 'Erneut kochen' : step === total - 1 ? 'Fertig' : 'Nächster Schritt'}</button>
+      </div>
+    </article>`;
+
+  $('#cook-meal').onchange = event => {
+    const selected = planned[Number(event.target.value)];
+    if (!selected) return;
+    selectCookMeal(selected.key);
+    renderCook();
+    $('#cook-meal').focus();
+  };
+  function changeStep(next) {
+    cooking[cookProgressKey(meal.key)] = next;
+    save();
+    renderCook();
+    $('#cook-step-heading').focus();
+  }
+  const customTimer = $('#cook-timer-custom');
+  if (!overview && !finished && customTimer) customTimer.onsubmit = event => {
+    event.preventDefault();
+    startCookTimer(event.currentTarget.elements.minutes.valueAsNumber);
+  };
+  if (!overview) $('#cook-prev').onclick = () => changeStep(step - 1);
+  $('#cook-next').onclick = () => changeStep(finished ? -1 : step + 1);
+}
+
+initPlanner();
+initRoutines();
+$('#date-tag').textContent=today.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});render();

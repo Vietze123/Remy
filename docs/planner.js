@@ -287,6 +287,17 @@ function fitnessResult(item, remaining) {
     </div></article>`;
 }
 
+function saveFitnessInput(input) {
+  const previous = state.dailyNutrition;
+  const history = {...storedRecord(state.consumedNutritionHistory)};
+  if (previous?.mode === 'consumed' && validDate(previous.date) && Array.isArray(previous.values) &&
+      !Object.hasOwn(history,previous.date)) history[previous.date] = previous.values;
+  if (input.mode === 'consumed') history[input.date] = input.values;
+  state.consumedNutritionHistory = history;
+  state.dailyNutrition = input;
+  save();
+}
+
 function openFitness(modeOverride) {
   const date = iso(new Date());
   const saved = state.dailyNutrition;
@@ -295,7 +306,7 @@ function openFitness(modeOverride) {
   let daily = saved?.date === date && Array.isArray(saved.values)
     ? {...saved, values:saved.values.map(value => Number.isFinite(value) && value >= 0 ? value : null)}
     : {mode:hasTracked ? 'consumed' : 'remaining',values:[],kind:'all',focus:-1};
-  if (modeOverride === 'consumed' && daily.mode !== 'consumed') daily = {...daily,mode:'consumed',values:[]};
+  if (modeOverride === 'consumed' && daily.mode !== 'consumed') daily = {...daily,mode:'consumed',values:dailyManualIntake(date) ?? []};
   openModal(`<h2>Tagesziele & Fitness</h2><button class="cook-secondary" id="open-goals">Persönliche Tageswerte ändern</button>
     ${eatenSummary()}
     <form id="fitness-form"><label class="field">Was möchtest du eingeben?<select name="mode">
@@ -315,7 +326,7 @@ function openFitness(modeOverride) {
       ? 'Mit „Gegessen“ erfasste Portionen zählen automatisch. Trage hier nur zusätzlich gegessene Mengen ein, damit nichts doppelt zählt.'
       : 'Trage deine bereits berechneten Restwerte ein. Die erfassten Portionen zieht Remy in diesem Modus nicht erneut ab.';
   }
-  function showMatches() {
+  function showMatches(persist=false) {
     const mode = fields.mode.value;
     const values = NUTRIENTS.map((_,i) => {
       const value = fields[`nutrient-${i}`].valueAsNumber;
@@ -323,14 +334,13 @@ function openFitness(modeOverride) {
     });
     const remaining = mode === 'remaining' ? values : remainingFromEaten(values,tracked,hasTracked);
     const results = $('#fitness-results');
+    const kind = fields.kind.value;
+    const focus = Number(fields.focus.value);
+    if (persist) saveFitnessInput({date,mode,values,kind,focus});
     if (!remaining.some((n,i) => n !== null && n > 0 && !upperLimits.has(i))) {
       results.innerHTML = '<p>Trage einen offenen Wert für Energie, Eiweiß, Kohlenhydrate, Fett oder Ballaststoffe ein. Für Ballaststoffe im Modus „schon gegessen“ brauchst du einen eigenen Tageswert.</p>';
       return;
     }
-    const kind = fields.kind.value;
-    const focus = Number(fields.focus.value);
-    state.dailyNutrition = {date,mode,values,kind,focus};
-    save();
     const matches = fitnessMatches(remaining, kind, focus);
     const rest = remaining.flatMap((n,i) => n === null ? [] : [`${NUTRIENTS[i][0]} ${upperLimits.has(i) ? 'max. ' : ''}${fmt(n)} ${NUTRIENTS[i][1]}`]);
     results.innerHTML = `<h3>Deine offenen Werte</h3><p class="muted">${rest.join(' · ')}</p>
@@ -339,11 +349,11 @@ function openFitness(modeOverride) {
   }
   fields.mode.onchange = () => {
     updateHelp();
-    for (let i = 0; i < NUTRIENTS.length; i++) fields[`nutrient-${i}`].value = '';
+    for (let i = 0; i < NUTRIENTS.length; i++) fields[`nutrient-${i}`].value = fields.mode.value === 'consumed' ? dailyManualIntake(date)?.[i] ?? '' : '';
     $('#fitness-results').innerHTML = '';
   };
   updateHelp();
-  form.onsubmit = event => { event.preventDefault(); showMatches(); };
+  form.onsubmit = event => { event.preventDefault(); showMatches(true); };
   if (daily.values.some(value => value !== null) || (hasTracked && daily.mode === 'consumed')) showMatches();
 }
 

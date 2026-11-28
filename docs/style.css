@@ -348,3 +348,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .cook-controls { position:sticky; bottom:calc(53px + env(safe-area-inset-bottom)); z-index:3; padding:6px 0; background:var(--paper); border-top:1px solid var(--line); }
   body[data-view="cook"] .toast { bottom:calc(120px + env(safe-area-inset-bottom)); }
 }
+
+@media(max-width:350px) {
+  body[data-view="discover"] #page-title { font-size:26px; }
+  #discover-view .planner-entry { gap:6px; }
+  #discover-view .my-kitchen summary, #discover-view #snack-surprise { padding-inline:8px; font-size:13px; }
+  #discover-view .food-image { height:clamp(132px,20svh,155px); }
+}

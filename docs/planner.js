@@ -1,5 +1,5 @@
-const glutenIngredients = new Set(['pasta', 'tortilla', 'soy', 'noodles', 'bread', 'couscous', 'flour', 'biscuits', 'gochujang', 'fishSticks', 'whitePasta', 'gnocchi', 'bulgur', 'oats', 'breadcrumbs', 'oatDrink']);
-const lactoseIngredients = new Set(['feta', 'parmesan', 'yogurt', 'cottage', 'mozzarella', 'cheddar', 'biscuits', 'milk', 'quark', 'skyr', 'creamCheese', 'sourCream', 'cremeFraiche', 'cream', 'butter', 'greekYogurt']);
+const glutenIngredients = new Set(['pasta', 'tortilla', 'soy', 'noodles', 'bread', 'couscous', 'flour', 'biscuits', 'gochujang', 'fishSticks', 'whitePasta', 'gnocchi', 'bulgur', 'oats', 'breadcrumbs', 'oatDrink', 'spaetzleFresh', 'spaetzleDry', 'schupfnudeln', 'maultaschen', 'tortelloni', 'speltFlour', 'pearlBarley', 'wholeWheatFlour', 'ryeBread', 'worcesterSauce']);
+const lactoseIngredients = new Set(['feta', 'parmesan', 'yogurt', 'cottage', 'mozzarella', 'cheddar', 'biscuits', 'milk', 'quark', 'skyr', 'creamCheese', 'sourCream', 'cremeFraiche', 'cream', 'butter', 'greekYogurt', 'maultaschen', 'tortelloni', 'ricotta', 'mascarpone', 'buttermilk', 'kefir', 'mozzarellaBuffalo', 'schupfnudeln']);
 const pantryBasics = ['oil', 'salt', 'pepper'];
 const upperLimits = new Set([4, 5, 7]);
 const macroIndices = [0, 1, 2, 3];

@@ -199,15 +199,18 @@ function removeEatenEntry(key) {
 
 function dailyManualIntake(date) {
   const entry = state.dailyNutrition;
-  if (entry?.date !== date || entry.mode !== 'consumed' || !Array.isArray(entry.values)) return null;
-  return NUTRIENTS.map((_,i) => Number.isFinite(entry.values[i]) && entry.values[i] >= 0 ? entry.values[i] : 0);
+  const values = storedRecord(state.consumedNutritionHistory)[date] ??
+    (entry?.date === date && entry.mode === 'consumed' ? entry.values : null);
+  if (!Array.isArray(values)) return null;
+  return NUTRIENTS.map((_,i) => Number.isFinite(values[i]) && values[i] >= 0 ? values[i] : null);
 }
 
 let balanceHistoryWeek;
 
 function balanceHistoryMarkup(today) {
   const currentWeek = weekOfDate(today).week;
-  const savedDates = Object.keys(state.eaten).filter(date => validDate(date) && date <= today && eatenEntries(date).length);
+  const savedDates = [...Object.keys(state.eaten), ...Object.keys(storedRecord(state.consumedNutritionHistory)), state.dailyNutrition?.date]
+    .filter(date => validDate(date) && date <= today && (eatenEntries(date).length || dailyManualIntake(date)?.some(value => value > 0)));
   const earliestWeek = weekOfDate([today,...savedDates].sort()[0]).week;
   const week = balanceHistoryWeek >= earliestWeek && balanceHistoryWeek <= currentWeek ? balanceHistoryWeek : currentWeek;
   const label = (date,options) => new Date(date+'T12:00:00').toLocaleDateString('de-DE',options);

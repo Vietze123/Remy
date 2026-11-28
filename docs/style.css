@@ -307,3 +307,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .shopping-item > span { min-width: 0; overflow-wrap: anywhere; }
 .shopping-item > b { flex-shrink: 0; }
 .shopping-pack { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.remy-help { display:flex; align-items:center; gap:14px; width:100%; padding:12px 16px; margin:0 0 18px; text-align:left; background:#f2e3f3; color:#46283c; border:1px solid #d8bad3; border-radius:18px; }
+.remy-help:hover { background:#ead6ed; }
+.remy-help img { flex:none; border-radius:50%; object-fit:cover; background:#fff8fc; }
+.remy-help strong, .remy-help small { display:block; }
+.remy-help small { margin-top:4px; font-size:14px; }

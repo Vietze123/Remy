@@ -117,9 +117,15 @@ function renderMini(){const list=meals(),count=new Set(list.map(m=>m.day)).size;
 function renderWeek() {
   const list = meals();
   $('#week-date').value = state.week;
-  $('#full-week').innerHTML = days.map((day,i) => `<article class="week-row"><div class="week-day">${day}<div class="muted">${dateForDay(i)}</div></div>
-    <div class="week-meals">${list.filter(meal => meal.day === i).map(renderPlannedMeal).join('')}
-    <button class="add-day" data-add-day="${i}">+ Gericht entdecken</button></div></article>`).join('');
+  const today = iso(new Date());
+  $('#full-week').innerHTML = days.map((day,i) => {
+    const isToday = dateInWeek(state.week,i) === today;
+    const planned = list.filter(meal => meal.day === i);
+    return `<article class="week-row${isToday ? ' week-today' : ''}" ${isToday ? 'aria-current="date"' : ''}>
+      <div class="week-day">${day}${isToday ? '<span class="week-today-label">Heute</span>' : ''}<div class="muted">${dateForDay(i)}</div></div>
+      <div class="week-meals">${planned.map(renderPlannedMeal).join('')}
+      <button class="${planned.length ? 'add-day' : 'primary week-choose'}" data-add-day="${i}">${planned.length ? '+ Weiteres Gericht' : 'Gericht wählen'}</button></div></article>`;
+  }).join('');
   $('#week-summary').innerHTML = list.length ? `<div class="summary-box"><strong>${list.length} Einträge · ${new Set(list.map(meal => meal.day)).size} geplante Tage</strong></div>` : '';
 }
 
@@ -130,10 +136,11 @@ function renderPlannedMeal(meal) {
   const label = leftovers ? 'Reste · schon eingeplant zum Kochen' : reserved ? `${reserved} Portionen für Reste reserviert` : timeLabel(recipe);
   return `<div class="week-meal"><img src="${photo(recipe,180)}" alt=""><div class="week-meal-title">
     <button data-detail="${recipe.id}" data-meal="${meal.key}">${recipe.title}</button><small>${label} · ${recipe.nutrients[0] === null ? 'Energie nicht eingetragen' : recipe.nutrients[0]+' kcal / Portion'}</small></div>
+    ${!leftovers ? `<button class="cook-shortcut" data-cook-meal="${meal.key}">Kochen</button>` : ''}
     <div class="portions"><button data-adjust="${meal.key}" data-delta="-1" aria-label="Eine Portion weniger">−</button><span>${meal.people} Port.</span>
     <button data-adjust="${meal.key}" data-delta="1" aria-label="Eine Portion mehr">+</button></div>
     <select data-move="${meal.key}" aria-label="Tag ändern">${days.map((day,i)=>`<option value="${i}" ${i===meal.day?'selected':''}>${day}</option>`).join('')}</select>
-    ${!leftovers ? `<button class="cook-shortcut" data-cook-meal="${meal.key}">Kochen</button><button class="cook-secondary" data-leftover="${meal.key}">Reste</button>` : ''}
+    ${!leftovers ? `<button class="cook-secondary" data-leftover="${meal.key}">Reste</button>` : ''}
     ${eatenButton(recipe.id)}<button class="remove" data-remove="${meal.key}" aria-label="Gericht entfernen">×</button></div>`;
 }
 function dateForDay(day){const d=new Date(state.week+'T12:00:00');d.setDate(d.getDate()+day);return d.toLocaleDateString('de-DE',{day:'numeric',month:'short'})}
@@ -183,11 +190,16 @@ function shoppingPurchaseSuggestion({id,qty,unit}) {
   }).sort((a,b) => a.total - b.total || a.count - b.count);
   return `z. B. ${pack.count} × ${fmt(pack.size)} ${unit}${drainedShoppingItems.has(id) ? ' Abtropfgewicht' : ''}`;
 }
+let shoppingDoneOpen = false;
+
 function renderShop() {
   const items = shopping();
   const mealCount = meals().length;
   const list = $('#shopping-list');
-  $('#shopping-count').textContent = `${items.length} Zutaten für ${mealCount} Gerichte`;
+  const isChecked = item => !!state.checked[state.week+'|'+item.id];
+  const openItems = items.filter(item=>!isChecked(item));
+  const doneItems = items.filter(isChecked);
+  $('#shopping-count').textContent = `${openItems.length} offen · ${doneItems.length} erledigt`;
   $('#copy-list').disabled = !items.length;
   if (!items.length) {
     list.innerHTML = mealCount
@@ -195,17 +207,23 @@ function renderShop() {
       : '<div class="empty"><h2>Dein Einkauf beginnt mit Appetit.</h2><p>Plane dein erstes Gericht. Die Zutaten landen dann automatisch hier.</p><button class="primary" data-view="discover">Gerichte entdecken</button></div>';
     return;
   }
-  const groups = [...new Set(items.map(item => item.group))];
-  list.innerHTML = groups.map(group => {
-    const rows = items.filter(item => item.group === group).map(item => {
+  function renderGroups(entries) {
+    const groups = [...new Set(entries.map(item => item.group))];
+    return groups.map(group => {
+      const rows = entries.filter(item => item.group === group).map(item => {
       const pack = shoppingPurchaseSuggestion(item);
       const checked = state.checked[state.week+'|'+item.id] ? 'checked' : '';
       return `<label class="shopping-item"><input type="checkbox" data-check="${item.id}" ${checked}>
         <span>${item.name}${pack ? `<small class="shopping-pack">${pack}</small>` : ''}</span>
-        <b>${fmt(item.qty)} ${item.unit}${item.fromStock ? `<small class="stock-note">${fmt(item.fromStock)} ${item.unit} vorrätig</small>` : ''}</b></label>`;
+        <b>${fmt(item.qty)} ${item.unit}<small class="stock-note">benötigt</small>${item.fromStock ? `<small class="stock-note">${fmt(item.fromStock)} ${item.unit} vorrätig</small>` : ''}</b></label>`;
     });
-    return `<div class="shopping-group"><h3>${group}</h3>${rows.join('')}</div>`;
-  }).join('');
+      return `<div class="shopping-group"><h3>${group}</h3>${rows.join('')}</div>`;
+    }).join('');
+  }
+  list.innerHTML = (openItems.length ? renderGroups(openItems) : '<p>Alles erledigt.</p>') +
+    (doneItems.length ? `<details id="shopping-done" ${shoppingDoneOpen ? 'open' : ''}><summary>Erledigt (${doneItems.length})</summary>${renderGroups(doneItems)}</details>` : '');
+  const done = list.querySelector?.('#shopping-done');
+  if (done) done.ontoggle = () => { if (done.isConnected) shoppingDoneOpen = done.open; };
 }
 function render(){renderCard();renderMini();plannerFilterSummary();if(view==='week')renderWeek();if(view==='shop')renderShop();if(view==='cook')renderCook();if(view==='balance')renderDailyBalance();$('#people-label').textContent=`${state.people} ${state.people===1?'Person':'Personen'}`;$$('[data-filter]').forEach(b=>b.classList.toggle('selected',b.dataset.filter===state.filter));}
 function setView(nextView) {
@@ -308,7 +326,7 @@ let detailMode = "recipe";
 function detail(id,people=state.people,mode="recipe"){detailId=id;detailPeople=people;detailMode=mode;drawDetail()}
 function drawDetail(){const r=recipeById(detailId);openModal(`${plannerDetailBack ? '<button class="cook-secondary" data-planner-return="true">Zurück zu den Vorschlägen</button>' : ''}${detailMode === 'surprise' ? '<div class="snack-surprise-heading"><strong>Snack-Überraschung</strong><button class="cook-secondary" data-snack-again="true">Anderer Snack</button></div>' : ''}<div class="eyebrow">${timeLabel(r)} · ${r.kind === 'snack' ? 'Snack' : 'Hauptgericht'}</div><h2>${r.title}</h2><div class="routine-actions">${favoriteButton(r.id)}${r.nutrients.every(Number.isFinite) ? eatenButton(r.id) : ''}</div><p class="muted">${r.description}</p><img class="detail-photo" src="${photo(r,800)}" alt="${r.title} – Serviervorschlag"><div class="detail-tools"><strong>Zutaten</strong><button type="button" class="cook-secondary" id="recipe-adapt">Rezept mit KI anpassen</button><div class="portions"><button id="detail-minus" aria-label="Eine Person weniger">−</button><span>${detailPeople} ${detailPeople===1?'Person':'Personen'}</span><button id="detail-plus" aria-label="Eine Person mehr">+</button></div></div>${Object.entries(r.ingredients).map(([id,q])=>`<div class="ingredient"><span>${INGREDIENTS[id][0]}</span><strong>${fmt(q*detailPeople)} ${INGREDIENTS[id][1]}</strong></div>`).join('')}<h3>So wird’s lecker</h3><ol class="steps">${r.steps.map(s=>`<li>${s}</li>`).join('')}</ol><h3>Nährwerte pro Portion</h3><div class="nutrient-row"><b>Nährstoff</b><b>Menge</b><b>Tageswert</b></div>${NUTRIENTS.map(([name,unit,ref],i)=>`<div class="nutrient-row"><span>${name}</span><strong>${r.nutrients[i] === null ? '–' : fmt(r.nutrients[i])+' '+unit}</strong><span>${r.nutrients[i] !== null && nutrientPercent(i,r.nutrients[i]) !== null ? nutrientPercent(i,r.nutrients[i]) + ' %' : '–'}</span></div>`).join('')}<p class="detail-source">Geschätzte Nährwerte, abhängig von Produkt und Zubereitung. Portionsänderungen skalieren die Zutaten; die Werte pro Portion bleiben gleich. Referenzmenge für einen durchschnittlichen Erwachsenen: 8.400 kJ / 2.000 kcal. Die Prozente beziehen sich auf deine eigenen Tageswerte, sofern eingestellt, sonst auf die EU-Referenz. Für Ballaststoffe ist hier keine EU-Referenz hinterlegt. Vitamine und Mineralstoffe sind mangels verlässlicher Rezeptdaten nicht ausgewiesen.<br><a href="https://eur-lex.europa.eu/eli/reg/2011/1169/2018-01-01/eng" target="_blank" rel="noopener">Quelle: EU-Verordnung 1169/2011, Anhang XIII</a> · Foto: ${r.sharedPhoto ? "KI-Beispielfoto der Rezeptgruppe" : r.asset ? 'KI-Serviervorschlag' : 'illustrativer Serviervorschlag (Unsplash)'}.</p><button id="detail-add" class="primary full-width">Für ${detailPeople} ${detailPeople===1?'Person':'Personen'} einplanen</button>`);$('#recipe-adapt').onclick=()=>openRecipeAdaptation(r,detailPeople,detailMode);$('#detail-minus').onclick=()=>{detailPeople=Math.max(1,detailPeople-1);drawDetail()};$('#detail-plus').onclick=()=>{detailPeople=Math.min(12,detailPeople+1);drawDetail()};$('#detail-add').onclick=()=>{const m=addRecipe(r.id,detailPeople,detailMode === 'discovery' ? pendingDay : null);if(m){$('#modal').close();render()}}}
 document.addEventListener('click',e=>{const b=e.target.closest('button, a[data-view]');if(!b)return;if(b.dataset.cookMeal){selectCookMeal(b.dataset.cookMeal);setView('cook');return}if(b.dataset.view){e.preventDefault();setView(b.dataset.view);return}if(b.dataset.filter){state.filter=b.dataset.filter;resetRecipeDeck();save();render();return}if(b.dataset.detail){const m=meals().find(x=>x.key===b.dataset.meal);detail(b.dataset.detail,m?.people||state.people);return}if(b.dataset.addDay!==undefined){pendingDay=Number(b.dataset.addDay);setView('discover');toast(`Dein nächster Swipe plant für ${days[pendingDay]}.`);return}if(b.dataset.adjust){const m=meals().find(x=>x.key===b.dataset.adjust);if(m){const next=Math.max(1,Math.min(12,m.people+Number(b.dataset.delta)));if(!allowedPortions(m,next)){toast('Die für Reste reservierten Portionen müssen zum Kochplan passen.');return}if(next>m.people&&!isLeftover(m))uncheckIncreasedIngredients(recipeById(m.id));m.people=next;save();render()}return}if(b.dataset.remove){if(!canRemoveMeal(state.week,b.dataset.remove))return;clearCookProgress(b.dataset.remove);state.plans[state.week]=meals().filter(m=>m.key!==b.dataset.remove);save();render();toast('Gericht aus dem Plan entfernt.')}});
-document.addEventListener('change',e=>{if(e.target.dataset.move){const m=meals().find(x=>x.key===e.target.dataset.move);const day=Number(e.target.value);if(!m||!Number.isInteger(day)||day<0||day>=days.length)return;if(!allowedMealDay(m,day)){toast('Reste müssen nach dem Kochtag liegen.');render();return}m.day=day;save();render()}if(e.target.dataset.check){state.checked[state.week+'|'+e.target.dataset.check]=e.target.checked;save()}});
+document.addEventListener('change',e=>{if(e.target.dataset.move){const m=meals().find(x=>x.key===e.target.dataset.move);const day=Number(e.target.value);if(!m||!Number.isInteger(day)||day<0||day>=days.length)return;if(!allowedMealDay(m,day)){toast('Reste müssen nach dem Kochtag liegen.');render();return}m.day=day;save();render()}if(e.target.dataset.check){state.checked[state.week+'|'+e.target.dataset.check]=e.target.checked;save();renderShop();const replacement=$(`[data-check="${e.target.dataset.check}"]`);if(replacement && !replacement.closest('details:not([open])'))replacement.focus();else $('#shopping-done summary')?.focus()}});
 $('#skip').onclick=()=>swipe(false);$('#like').onclick=()=>swipe(true);$('#detail').onclick=()=>{if(current())detail(current().id,state.people,'discovery')};$('#undo').onclick=undo;
 $('#week-date').onchange=e=>{if(!validDate(e.target.value))return;const d=new Date(e.target.value+'T12:00:00');d.setDate(d.getDate()-(d.getDay()+6)%7);state.week=iso(d);pendingDay=null;save();render()};
 $('.close-modal').onclick=()=>$('#modal').close();$('#modal').addEventListener('click',e=>{if(e.target===$('#modal')){const rect=$('#modal').getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)$('#modal').close()}});
@@ -444,8 +462,8 @@ function renderCook() {
         <p>${finished ? 'Guten Appetit!' : recipe.steps[step]}</p>${finished ? '' : timerControls(recipe.steps[step])}
       </div>`}
       <div class="routine-actions">${eatenButton(recipe.id)}<button class="cook-secondary" data-leftover="${meal.key}">Reste einplanen</button></div>
-      <button type="button" class="cook-secondary" id="cook-ask">Remy zum Rezept fragen</button>
-      <div class="cook-buttons">
+      <button type="button" class="cook-secondary" id="cook-ask">Remy fragen</button>
+      <div class="cook-buttons cook-controls">
         ${overview ? '' : `<button class="cook-secondary" id="cook-prev">${step === 0 ? 'Zutatenübersicht' : 'Zurück'}</button>`}
         <button class="primary" id="cook-next">${overview ? 'Kochen starten' : finished ? 'Erneut kochen' : step === total - 1 ? 'Fertig' : 'Nächster Schritt'}</button>
       </div>

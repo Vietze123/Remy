@@ -433,12 +433,31 @@ function openPantry() {
 function plannerFilterSummary() {
   const count = available().length;
   const {include,exclude,maxKcal,minProtein} = state.advancedRecipeFilters;
-  const labels = [state.glutenFree && 'glutenfreie Zutaten', state.lactoseFree && 'laktosefreie Zutaten', state.vegan && 'vegan',
-    state.recipeKind === 'snack' && 'nur Snacks', state.recipeKind === 'meal' && 'nur Hauptgerichte',
-    state.maxTime > 0 && `max. ${state.maxTime} Min. gesamt`,
-    (include.length + exclude.length) > 0 && 'Zutatenfilter aktiv',
-    maxKcal !== null && `max. ${fmt(maxKcal)} kcal`, minProtein !== null && `mind. ${fmt(minProtein)} g Eiweiß`].filter(Boolean);
-  $('#catalog-count').textContent = `${count} von ${RECIPES.length} Rezepten${labels.length ? ` · ${labels.join(' · ')}` : ''}`;
+  const filters = [
+    [state.filter !== 'all' && ({vegetarian:'Vegetarisch',quick:'Unter 30 Min.',protein:'Proteinreich'}[state.filter]),()=>{state.filter='all';}],
+    [state.glutenFree && 'Glutenfrei',()=>{state.glutenFree=false;}],
+    [state.lactoseFree && 'Laktosefrei',()=>{state.lactoseFree=false;}],
+    [state.vegan && 'Vegan',()=>{state.vegan=false;}],
+    [state.recipeKind === 'snack' && 'Nur Snacks',()=>{state.recipeKind='all';}],
+    [state.recipeKind === 'meal' && 'Nur Hauptgerichte',()=>{state.recipeKind='all';}],
+    [state.maxTime > 0 && `Bis ${state.maxTime} Min.`,()=>{state.maxTime=0;}],
+    [include.length > 0 && 'Mit ausgewählten Zutaten',()=>{state.advancedRecipeFilters.include=[];}],
+    [exclude.length > 0 && 'Ohne ausgewählte Zutaten',()=>{state.advancedRecipeFilters.exclude=[];}],
+    [maxKcal !== null && `Bis ${fmt(maxKcal)} kcal`,()=>{state.advancedRecipeFilters.maxKcal=null;}],
+    [minProtein !== null && `Ab ${fmt(minProtein)} g Eiweiß`,()=>{state.advancedRecipeFilters.minProtein=null;}],
+  ].filter(([label])=>label);
+  $('#catalog-count').textContent = `${count} von ${RECIPES.length} Rezepten`;
+  const active = $('#discover-active-filters');
+  active.innerHTML = filters.map(([label],i)=>`<button type="button" class="cook-secondary" data-filter-clear="${i}" aria-label="Filter ${label} entfernen">${label} <span aria-hidden="true">×</span></button>`).join('');
+  active.onclick = event => {
+    const chip = event.target.closest('[data-filter-clear]');
+    if (!chip) return;
+    filters[Number(chip.dataset.filterClear)][1]();
+    resetRecipeDeck();
+    save();
+    render();
+    (active.querySelector('button') ?? $('#filter-settings')).focus();
+  };
 }
 
 let plannerDetailBack = null;

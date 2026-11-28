@@ -119,10 +119,10 @@ function showSavedDailyBalance() {
 
 function openManualEatenEntry() {
   const templates = state.manualTemplates;
-  openModal(`<h2>Nährwerte manuell eintragen</h2>
+  openModal(`<h2>Essen eintragen</h2>
     <p class="muted">Gib die Werte für die Menge ein, die du tatsächlich gegessen oder getrunken hast. Unbekannte Felder kannst du leer lassen.</p>
     <form id="manual-eaten-form">
-      ${templates.length ? `<label class="field">Gespeicherte Vorlage<select id="manual-template" name="template">
+      ${templates.length ? `<label class="field">Vorlage oder neuer Eintrag<select id="manual-template" name="template">
         <option value="">Neu eingeben</option>${templates.map(template => `<option value="${template.key}">${manualEntryTitle(template)}</option>`).join('')}
       </select></label>` : ''}
       <label class="field">Name (optional)<input name="title" maxlength="80" placeholder="z. B. Proteinriegel"></label>
@@ -180,7 +180,7 @@ function openEatenEntry(id, suggested) {
   openModal(`<h2>Gegessen eintragen</h2><p>${item.title}${item.portion ? ` · ${item.portion} pro Portion` : ''}</p>
     <form id="eaten-form"><label class="field">Wie viele Portionen hast du gegessen?<input name="portions" type="number" min="0.25" max="12" step="0.25" value="${portions}" required></label>
     <button class="primary" type="submit">Für heute eintragen</button></form>
-    <div class="routine-actions"><button class="cook-secondary" id="eaten-manual">Nährwerte manuell eintragen</button></div>`);
+    <div class="routine-actions"><button class="cook-secondary" id="eaten-manual">Essen eintragen</button></div>`);
   $('#eaten-manual').onclick = openManualEatenEntry;
   $('#eaten-form').onsubmit = event => {
     event.preventDefault();
@@ -249,6 +249,8 @@ function balanceHistoryMarkup(today) {
   </section>`;
 }
 
+let balanceView = 'today';
+
 function renderDailyBalance() {
   const now = new Date();
   const date = iso(now);
@@ -267,12 +269,14 @@ function renderDailyBalance() {
     </li>`;
   });
   $('#balance-content').innerHTML = `
+    <div class="balance-switch" role="group" aria-label="Tagesbilanz oder Verlauf">
+      <button type="button" class="cook-secondary" id="balance-today" aria-pressed="${balanceView === 'today'}">Heute</button>
+      <button type="button" class="cook-secondary" id="balance-history" aria-pressed="${balanceView === 'history'}">Verlauf</button>
+    </div>
+    <div ${balanceView === 'today' ? '' : 'hidden'}>
     <p class="muted">${now.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</p>
-    <section class="balance-panel" aria-labelledby="balance-totals-title"><h2 id="balance-totals-title">Nährwerte heute</h2>
-      <p class="muted">${goalLabel()}. Die Werte sind Schätzungen.</p><ul class="balance-nutrients">${nutrition.join('')}</ul>
-    </section>
     <section class="balance-panel" aria-labelledby="balance-log-title"><h2 id="balance-log-title">Heute gegessen</h2>
-      <div class="routine-actions"><button class="primary" id="balance-manual">Nährwerte manuell eintragen</button></div>
+      <div class="routine-actions"><button class="primary" id="balance-manual">Essen eintragen</button></div>
       ${entries.length ? `<ul class="balance-log">${entries.map(entry => {
         if (entry.kind === 'manual') {
           const title = manualEntryTitle(entry);
@@ -289,7 +293,18 @@ function renderDailyBalance() {
       ${hasManual ? `<p class="muted">Zusätzlich manuell erfasst: ${manual.flatMap((value,i) => value > 0 ? [`${NUTRIENTS[i][0]} ${fmt(value)} ${NUTRIENTS[i][1]}`] : []).join(' · ')}</p>` : ''}
       <div class="planner-actions"><button class="primary" data-view="discover">Rezepte entdecken</button><button class="cook-secondary" id="balance-fitness">Tagesziele &amp; Fitness</button></div>
     </section>
-    ${balanceHistoryMarkup(date)}`;
+        <section class="balance-panel" aria-labelledby="balance-totals-title"><h2 id="balance-totals-title">Nährwerte heute</h2>
+      <p class="muted">${goalLabel()}. Die Werte sind Schätzungen.</p><ul class="balance-nutrients">${nutrition.join('')}</ul>
+    </section>
+
+    </div><div ${balanceView === 'history' ? '' : 'hidden'}>${balanceHistoryMarkup(date)}</div>`;
+  for (const [id,selection] of [['#balance-today','today'],['#balance-history','history']]) {
+    $(id).onclick = () => {
+      balanceView = selection;
+      renderDailyBalance();
+      $(id).focus();
+    };
+  }
   for (const id of ['#balance-prev-week','#balance-next-week']) {
     $(id).onclick = event => {
       balanceHistoryWeek = event.currentTarget.dataset.week;

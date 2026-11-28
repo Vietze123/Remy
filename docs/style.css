@@ -312,3 +312,39 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .remy-help img { flex:none; border-radius:50%; object-fit:cover; background:#fff8fc; }
 .remy-help strong, .remy-help small { display:block; }
 .remy-help small { margin-top:4px; font-size:14px; }
+
+.balance-switch { display:flex; gap:8px; margin-bottom:14px; }
+.balance-switch button { flex:1; min-height:44px; }
+.balance-switch [aria-pressed="true"] { background:var(--dusk); color:#fff; border-color:var(--dusk); }
+
+.my-kitchen { position:relative; }
+.my-kitchen summary { cursor:pointer; padding:10px 14px; min-height:44px; border:1px solid var(--line); border-radius:10px; background:var(--paper); }
+.kitchen-links { display:grid; gap:6px; position:absolute; top:calc(100% + 6px); left:0; z-index:8; width:max-content; max-width:calc(100vw - 32px); padding:8px; border:1px solid var(--line); border-radius:10px; background:var(--paper); box-shadow:0 6px 20px #30213826; }
+.kitchen-links button { text-align:left; }
+.discover-active-filters { display:flex; flex-wrap:wrap; gap:5px; margin-bottom:10px; }
+.discover-active-filters:empty { display:none; }
+.discover-active-filters button { min-height:36px; padding:5px 10px; }
+@media(max-width:600px) {
+  #discover-view .filters { flex-wrap:wrap; overflow:visible; gap:5px; margin:10px 0 7px; padding:0; }
+  #discover-view .filters button { min-height:38px; padding:5px 8px; }
+  #discover-view .filters .filter-icon { margin-left:0; }
+  #discover-view .catalog-links { margin-bottom:2px; }
+  #discover-view .food-image { height:clamp(145px,23svh,195px); }
+  #discover-view .card-content { padding:12px; }
+  #discover-view .card-content h2 { font-size:clamp(21px,6vw,29px); }
+  #discover-view .recipe-description { margin-block:5px; }
+  #discover-view .nutrition-head { margin-top:8px; }
+}
+
+.week-today { outline:2px solid var(--dusk); outline-offset:-2px; border-radius:10px; }
+.week-today-label { display:inline-block; margin-inline-start:6px; padding:2px 6px; color:#fff; background:var(--dusk); border-radius:5px; font-size:.72rem; }
+.week-choose { min-height:44px; align-self:start; }
+
+#shopping-done { margin-top:16px; }
+#shopping-done summary { cursor:pointer; padding:12px; color:var(--ink); background:var(--paper); border:1px solid var(--line); border-radius:8px; }
+
+#cook-ask { min-height:44px; margin-top:8px; }
+@media(max-width:600px) {
+  .cook-controls { position:sticky; bottom:calc(53px + env(safe-area-inset-bottom)); z-index:3; padding:6px 0; background:var(--paper); border-top:1px solid var(--line); }
+  body[data-view="cook"] .toast { bottom:calc(120px + env(safe-area-inset-bottom)); }
+}

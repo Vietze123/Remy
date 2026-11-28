@@ -14,7 +14,7 @@ function validDate(value) {
 }
 
 try {
-  const saved = storedRecord(JSON.parse(localStorage.getItem('tellerliebe-v1')));
+  const saved = storedRecord(remyAccount.read());
   state = {...state,...saved};
   state.people = Math.max(1,Math.min(12,Math.round(Number(state.people) || 2)));
   state.plans = storedRecord(state.plans);
@@ -50,7 +50,7 @@ function timeLabel(recipe) {
   const waitLabel = wait % 60 === 0 ? `${fmt(wait / 60)} Std.` : `${fmt(wait)} Min.`;
   return wait > 0 ? `${fmt(recipe.time)} Min. aktiv · ${waitLabel} Wartezeit` : `${fmt(recipe.time)} Min.`;
 }
-function save(){try{localStorage.setItem('tellerliebe-v1',JSON.stringify(state));}catch{toast('Speichern auf diesem Gerät ist gerade nicht möglich.');}}
+function save(){try{remyAccount.write(state);}catch{toast('Speichern auf diesem Gerät ist gerade nicht möglich.');}}
 function toast(msg){$('#toast').textContent=msg;$('#toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').classList.remove('show'),3000)}
 function withinTimeFilter(recipe) {
   return state.maxTime === 0 || totalRecipeTime(recipe) <= state.maxTime;
@@ -542,3 +542,5 @@ $('#hidden-recipes-open').onclick=openHiddenRecipes;
 initPlanner();
 initRoutines();
 $('#date-tag').textContent=today.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});render();
+
+remyAccount.init();

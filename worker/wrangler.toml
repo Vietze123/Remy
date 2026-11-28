@@ -1,8 +1,16 @@
 name = "remy-assistent"
 main = "index.mjs"
 compatibility_date = "2026-11-28"
+compatibility_flags = ["nodejs_compat"]
 
 [[ratelimits]]
 name = "PLAN_LIMIT"
 namespace_id = "65001"
 simple = { limit = 5, period = 60 }
+
+[[ratelimits]]
+name = "ACCOUNT_LIMIT"
+namespace_id = "65002"
+simple = { limit = 8, period = 60 }
+
+# Bind the provisioned database as REMY_ACCOUNTS. See ACCOUNTS.md.

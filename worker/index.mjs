@@ -1,3 +1,5 @@
+import { scrypt, timingSafeEqual } from 'node:crypto';
+
 const origin = 'https://vietze123.github.io';
 const nullableInteger = {type:['integer','null']};
 const criteria = {
@@ -55,14 +57,144 @@ const featureRoutes = {
 const headers = {
   'Access-Control-Allow-Origin':origin,
   'Access-Control-Allow-Headers':'Authorization, Content-Type',
-  'Access-Control-Allow-Methods':'POST, OPTIONS',
+  'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
   'Cache-Control':'no-store',
 };
 const reply = (data,status=200) => Response.json(data,{status,headers});
 
+const accountEncoder = new TextEncoder();
+const accountHex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2,'0')).join('');
+const accountRandom = (size=32) => accountHex(crypto.getRandomValues(new Uint8Array(size)));
+const accountDigest = async value => accountHex(await crypto.subtle.digest('SHA-256',accountEncoder.encode(value)));
+const accountTokenPattern = /^[a-f0-9]{64}$/;
+const accountDays = 7 * 86400;
+const accountMaxBody = 300_000;
+
+function accountPassword(password,salt) {
+  return new Promise((resolve,reject)=>{
+    scrypt(password,salt,32,{N:32768,r:8,p:3,maxmem:48*1024*1024},(error,key)=>{
+      if(error) reject(error);
+      else resolve(key.toString('hex'));
+    });
+  });
+}
+
+async function accountSession(request,db) {
+  const token=request.headers.get('Authorization')?.slice(7) ?? '';
+  if (!request.headers.get('Authorization')?.startsWith('Bearer ') || !accountTokenPattern.test(token)) return null;
+  const digest=await accountDigest(token);
+  return db.prepare('SELECT username, token_hash FROM remy_sessions WHERE token_hash=? AND expires>?')
+    .bind(digest,Math.floor(Date.now()/1000)).first();
+}
+
+async function accountBody(request,maxBytes) {
+  const reader=request.body?.getReader();
+  if (!reader) throw new Error('body');
+  const decoder=new TextDecoder('utf-8',{fatal:true});
+  let text='',bytes=0;
+  while (true) {
+    const {done,value}=await reader.read();
+    if (done) break;
+    bytes+=value.length;
+    if(bytes>maxBytes) {await reader.cancel();throw new Error('size');}
+    text+=decoder.decode(value,{stream:true});
+  }
+  return JSON.parse(text+decoder.decode());
+}
+
+async function handleAccounts(request,env,path) {
+  const expected={status:'GET',data:'GET',save:'POST',register:'POST',login:'POST',reset:'POST',logout:'POST'};
+  const action=path.slice('/api/account/'.length);
+  if (!Object.hasOwn(expected,action)) return reply({error:'Unbekannte Kontofunktion.'},404);
+  if(request.method==='OPTIONS') return new Response(null,{status:204,headers});
+  if(request.method!==expected[action]) return reply({error:'Methode nicht erlaubt.'},405);
+  const db=env.REMY_ACCOUNTS;
+  if (!db || !env.ACCOUNT_LIMIT) return reply({error:'Die Kontofunktion ist noch nicht aktiviert.'},503);
+  const now=Math.floor(Date.now()/1000);
+  try {
+    if(action==='status') {
+      await db.prepare('SELECT username FROM remy_users LIMIT 1').first();
+      return reply({available:true});
+    }
+    if(['register','login','reset'].includes(action)) {
+      const ip=request.headers.get('CF-Connecting-IP') ?? 'unknown';
+      if (!(await env.ACCOUNT_LIMIT.limit({key:'ip:'+ip})).success) return reply({error:'Zu viele Versuche. Bitte warte eine Minute.'},429);
+      const body=await accountBody(request,2048).catch(()=>null);
+      const username=typeof body?.username==='string'?body.username.trim().toLowerCase():'';
+      const password=body?.password;
+      if (!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username) || typeof password!=='string' || password.length<12 || password.length>128) {
+        return reply({error:'Nutzername mit 3–30 Zeichen (a–z, 0–9, Punkt, Unterstrich oder Bindestrich) und Passwort mit 12–128 Zeichen erforderlich.'},400);
+      }
+      if (!(await env.ACCOUNT_LIMIT.limit({key:'user:'+username})).success) return reply({error:'Zu viele Versuche. Bitte warte eine Minute.'},429);
+      const account=await db.prepare('SELECT username,salt,password_hash,recovery_hash FROM remy_users WHERE username=?').bind(username).first();
+      let recoveryCode, authenticatedHash;
+      if(action==='login') {
+        const hash=await accountPassword(password,account?.salt ?? '0'.repeat(64));
+        const equal=timingSafeEqual(accountEncoder.encode(hash),accountEncoder.encode(account?.password_hash ?? '0'.repeat(64)));
+        if (!account || !equal) return reply({error:'Nutzername oder Passwort stimmt nicht.'},401);
+        authenticatedHash=hash;
+      } else {
+        if (action==='register' && account) return reply({error:'Dieser Nutzername ist bereits vergeben.'},409);
+        const recoveryHash=action==='reset' && typeof body.recoveryCode==='string' && accountTokenPattern.test(body.recoveryCode)
+          ? await accountDigest(body.recoveryCode) : '';
+        if (action==='reset' && (!account || account.recovery_hash!==recoveryHash)) return reply({error:'Nutzername oder Wiederherstellungscode stimmt nicht.'},401);
+        const salt=accountRandom();
+        const hash=await accountPassword(password,salt);
+        authenticatedHash=hash;
+        recoveryCode=accountRandom();
+        const newRecoveryHash=await accountDigest(recoveryCode);
+        if(action==='register') {
+          const created=await db.prepare('INSERT OR IGNORE INTO remy_users(username,salt,password_hash,recovery_hash) VALUES(?,?,?,?)')
+            .bind(username,salt,hash,newRecoveryHash).run();
+          if (!created.meta.changes) return reply({error:'Dieser Nutzername ist bereits vergeben.'},409);
+        } else {
+          const [changed]=await db.batch([
+            db.prepare('UPDATE remy_users SET salt=?,password_hash=?,recovery_hash=? WHERE username=? AND recovery_hash=?')
+              .bind(salt,hash,newRecoveryHash,username,recoveryHash),
+            db.prepare('DELETE FROM remy_sessions WHERE username=? AND EXISTS (SELECT 1 FROM remy_users WHERE username=? AND recovery_hash=?)')
+              .bind(username,username,newRecoveryHash),
+          ]);
+          if (!changed.meta.changes) return reply({error:'Der Wiederherstellungscode wurde bereits verwendet.'},409);
+        }
+      }
+      const token=accountRandom();
+      const [,createdSession]=await db.batch([
+        db.prepare('DELETE FROM remy_sessions WHERE expires<=?').bind(now),
+        db.prepare('INSERT INTO remy_sessions(token_hash,username,expires) SELECT ?,username,? FROM remy_users WHERE username=? AND password_hash=?')
+          .bind(await accountDigest(token),now+accountDays,username,authenticatedHash),
+      ]);
+      if(!createdSession.meta.changes) return reply({error:'Bitte melde dich erneut an.'},401);
+      return reply({username,token,recoveryCode});
+    }
+    const session=await accountSession(request,db);
+    if (!session) return reply({error:'Bitte melde dich erneut an.'},401);
+    if(action==='logout') {
+      await db.prepare('DELETE FROM remy_sessions WHERE token_hash=?').bind(session.token_hash).run();
+      return reply({ok:true});
+    }
+    if(action==='data') {
+      const row=await db.prepare('SELECT snapshot,revision FROM remy_users WHERE username=?').bind(session.username).first();
+      return reply({snapshot:row.snapshot===null?null:JSON.parse(row.snapshot),revision:row.revision});
+    }
+    const body=await accountBody(request,accountMaxBody).catch(()=>null);
+    if (!Number.isSafeInteger(body?.revision) || body.revision<0 || !body.snapshot || typeof body.snapshot!=='object' || Array.isArray(body.snapshot)) {
+      return reply({error:'Ungültiger Datenstand oder zu viele Daten.'},400);
+    }
+    const result=await db.prepare('UPDATE remy_users SET snapshot=?,revision=revision+1 WHERE username=? AND revision=?')
+      .bind(JSON.stringify(body.snapshot),session.username,body.revision).run();
+    return result.meta.changes ? reply({revision:body.revision+1}) : reply({error:'Dein Konto wurde auf einem anderen Gerät geändert.'},409);
+  } catch {
+    return reply({error:'Die Kontofunktion ist gerade nicht erreichbar.'},503);
+  }
+}
+
 export default {
   async fetch(request,env) {
     const path = new URL(request.url).pathname;
+    if (path.startsWith('/api/account/')) {
+      if (request.headers.get('Origin') !== origin) return reply({error:'Zugriff abgelehnt.'},403);
+      return handleAccounts(request,env,path);
+    }
     const isRecipe = path === '/api/recipe';
     const feature = Object.hasOwn(featureRoutes,path) ? featureRoutes[path] : null;
     if (!feature && !isRecipe && path !== '/api/plan') return reply({error:'Unbekannter Endpunkt.'},404);

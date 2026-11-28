@@ -355,3 +355,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   #discover-view .my-kitchen summary, #discover-view #snack-surprise { padding-inline:8px; font-size:13px; }
   #discover-view .food-image { height:clamp(132px,20svh,155px); }
 }
+
+.cuisine-tag { display:inline-block; max-width:100%; padding:3px 8px; margin-inline-start:5px; border:1px solid var(--line); border-radius:999px; background:var(--paper); color:var(--dusk); font-size:.75rem; font-weight:650; letter-spacing:normal; text-transform:none; }
+.recipe-meta { flex-wrap:wrap; column-gap:5px; row-gap:3px; }

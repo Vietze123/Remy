@@ -30,8 +30,17 @@ const seasonalStyles = [
 INGREDIENTS.remyPolenta = ['Maisgrieß (Polenta)','g','Vorrat'];
 expansionNutrition.remyPolenta = [350,8,73,1.6,.3,.5,4,.02];
 
+const seasonalSeasonings = [
+  'mit Kreuzkümmel und Zitrone','mit Minze und Zitrone','mit Oliven und Paprika','mit Walnüssen und Dill',
+  'mit Ingwer und Paprika','mit Limette und Erdnuss','mit Miso und Sesam','mit Limette und Kreuzkümmel',
+  'mit Zitrone und Knoblauch','mit Dill und Senf',
+];
+const seasonalLabels = seasonalMenus.flatMap(([,profiles])=>profiles.map(([label])=>label.toLowerCase()));
 seasonalMenus.forEach(([region,profiles,finish],regionIndex)=>{
   profiles.forEach(([label,mix],profileIndex)=>{
+    const repeated = seasonalLabels.filter(other=>other===label.toLowerCase()).length>1;
+    const name = label.replace(/^Roten /,'roten ');
+    const suffix = repeated ? ' · '+seasonalSeasonings[regionIndex] : '';
     seasonalStyles.forEach(([style,base,amount,last,asset,time,extra={}],styleIndex)=>{
       const protein = freshProteinStep(mix);
       const vegetables = removeIngredients(mix,freshProtein);
@@ -45,7 +54,7 @@ seasonalMenus.forEach(([region,profiles,finish],regionIndex)=>{
       steps.push([`Für die Mischung ${produce} vorbereiten. Gemüse klein schneiden, Hülsenfrüchte aus der Dose abtropfen lassen. Alles in Olivenöl bei mittlerer Hitze garen, bis das Gemüse weich ist. Enthält die Mischung Erbsen, diese zuerst nach Packungsangabe vollständig garen. Mit Salz würzen.`,{...vegetables,oil:7,salt:.45}]);
       steps.push([('Die Würzzutaten vorbereiten und unter die Mischung rühren.'+(finish.lemon || finish.lime ? ' Von der Zitrusfrucht nur den Saft verwenden.' : ''))+(protein?' Das gegarte Fleisch oder den Fisch zugeben.':'')+(mix.lentil?' Die gegarten Linsen unterheben.':''),finish,['Gegarte Mischung']]);
       steps.push([last,{[base]:amount,...extra},['Gewürzte Mischung']]);
-      addExpansionRecipe({id:`remy-season-${regionIndex}-${profileIndex}-${styleIndex}`,title:`${region} inspiriert: ${style} mit ${label}`,time,kind:'meal',steps,asset,sharedPhoto:true,cuisine:region+' (inspiriert)'});
+      addExpansionRecipe({id:`remy-season-${regionIndex}-${profileIndex}-${styleIndex}`,title:`${style} mit ${name}${suffix}`,time,kind:'meal',steps,asset,sharedPhoto:true,cuisine:region});
     });
   });
 });
@@ -83,5 +92,5 @@ snackPairs.forEach(([label,mix],i)=>snackStyles.forEach(([style,base,instruction
   const amounts = {...base};
   for (const [id,qty] of Object.entries(mix)) amounts[id] = (amounts[id] ?? 0) + qty;
   const prep = mix.lemon || mix.lime ? 'Zitrusfrucht auspressen und nur den Saft verwenden. ' : '';
-  addExpansionRecipe({id:`remy-new-snack-${i}-${j}`,title:`Frucht-Snack: ${style} mit ${label}`,time,kind:'snack',steps:[[prep+instruction,amounts]],asset,sharedPhoto:true,cuisine:'International',flavor:'sweet'});
+  addExpansionRecipe({id:`remy-new-snack-${i}-${j}`,title:`${style} mit ${label}`,time,kind:'snack',steps:[[prep+instruction,amounts]],asset,sharedPhoto:true,cuisine:'International',flavor:'sweet'});
 }));

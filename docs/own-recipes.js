@@ -23,6 +23,31 @@ function ownNutrition(values) {
   return NUTRIENTS.map((_,i)=>Number.isFinite(values?.[i]) && values[i]>=0 && values[i]<=10000 ? values[i] : null);
 }
 
+function readOwnIngredients(rows) {
+  return [...rows.children].map(row=>[row.querySelector('select').value,row.querySelector('input').valueAsNumber]);
+}
+
+function estimateOwnNutrition(ingredients) {
+  const amounts = Object.create(null);
+  for (const [index,[key,amount]] of ingredients.entries()) {
+    if (!Object.hasOwn(INGREDIENTS,key)) throw new Error(`Bitte wähle die Zutat in Zeile ${index+1} aus.`);
+    const [label,unit] = INGREDIENTS[key];
+    if (!Number.isFinite(amount) || amount < 0.0001 || amount > 10000) {
+      throw new Error(`Welche Menge pro Portion verwendest du für ${label} (${unit})?`);
+    }
+    if (!Object.hasOwn(expansionNutrition,key) || (!['g','ml'].includes(unit) && !Object.hasOwn(unitWeights,key))) {
+      throw new Error(`Für ${label} fehlen hinterlegte Nährwerte oder ein Stückgewicht. Bitte trage die Nährwerte des Rezepts manuell ein.`);
+    }
+    amounts[key] = (amounts[key] ?? 0) + amount;
+  }
+  if (!ingredients.length) throw new Error('Füge zuerst mindestens eine Zutat hinzu.');
+  const totals = estimateExpansionNutrition(amounts);
+  if (totals.some(value=>!Number.isFinite(value) || value>10000)) {
+    throw new Error('Die berechneten Werte sind zu hoch. Bitte prüfe die Mengen pro Portion.');
+  }
+  return totals;
+}
+
 function openOwnRecipes() {
   openModal(`<h2>Meine Rezepte</h2><button class="primary" id="own-new">Rezept hinzufügen</button>
     <div id="own-list"></div>`);
@@ -58,7 +83,11 @@ function editOwnRecipe(id) {
       <label class="field">Zubereitung · ein Schritt pro Zeile<textarea name="steps" rows="5" maxlength="15030" required></textarea></label>
       <fieldset class="planner-fieldset"><legend>Nährwerte pro Portion</legend><div class="planner-inputs">
         ${NUTRIENTS.map(([label,unit],i)=>`<label class="field">${label} (${unit})<input name="nutrient-${i}" type="number" min="0" max="10000" step="any"></label>`).join('')}
-      </div></fieldset>
+      </div>
+        <button type="button" id="own-estimate" class="cook-secondary">Nährwerte schätzen</button>
+        <p class="muted">Remy rechnet mit hinterlegten Richtwerten pro Zutat und durchschnittlichen Stückgewichten. Du kannst alle Werte anpassen.</p>
+        <p id="own-nutrition-message" role="status"></p>
+      </fieldset>
       <p id="own-message" role="status"></p>
       <button class="primary full-width">Rezept speichern</button>
       <button type="button" id="own-back" class="cook-secondary">Meine Rezepte</button>
@@ -86,6 +115,32 @@ function editOwnRecipe(id) {
   form.elements.steps.value=recipe?.steps.join('\n') ?? '';
   for (const [key,qty] of recipe?.ingredients ?? [[null,null]]) ingredientRow(key,qty);
   ownNutrition(recipe?.nutrients).forEach((value,i)=>{form.elements['nutrient-'+i].value=value ?? '';});
+  const nutritionMessage=$('#own-nutrition-message');
+  let estimatedIngredients;
+  function checkEstimate() {
+    if (!estimatedIngredients) return;
+    nutritionMessage.textContent=JSON.stringify(readOwnIngredients(rows))===estimatedIngredients
+      ? 'Geschätzte Nährwerte pro Portion übernommen.'
+      : 'Zutaten oder Mengen wurden geändert. Bitte prüfe die Nährwerte oder berechne sie erneut.';
+  }
+  rows.addEventListener('input',checkEstimate);
+  rows.addEventListener('click',checkEstimate);
+  $('#own-add-ingredient').addEventListener('click',checkEstimate);
+  $('#own-estimate').onclick=()=>{
+    const ingredients=readOwnIngredients(rows);
+    try {
+      const totals=estimateOwnNutrition(ingredients);
+      const fields=NUTRIENTS.map((_,i)=>form.elements['nutrient-'+i]);
+      if (fields.some(field=>field.value!=='')) {
+        if (!confirm('Eingetragene Nährwerte durch die Schätzung ersetzen?')) return;
+      }
+      fields.forEach((field,i)=>{field.value=totals[i];});
+      estimatedIngredients=JSON.stringify(ingredients);
+      checkEstimate();
+    } catch(error) {
+      nutritionMessage.textContent=error.message;
+    }
+  };
   $('#own-ai').onclick=async event=>{
     const button=event.currentTarget;
     const message=$('#own-message');
@@ -115,6 +170,7 @@ function editOwnRecipe(id) {
         ingredientRow(item.id && Object.hasOwn(INGREDIENTS,item.id) ? item.id : null,item.amount,item.name);
       }
       if (!rows.children.length) ingredientRow();
+      checkEstimate();
       message.textContent='Entwurf erstellt. Prüfe die Angaben und ergänze fehlende Mengen oder Zutaten.';
     } catch(error) {
       message.textContent=error.message;
@@ -128,7 +184,7 @@ function editOwnRecipe(id) {
       title:form.elements.title.value.trim(),
       time:form.elements.time.valueAsNumber,
       steps:form.elements.steps.value.split(/\r?\n/).map(text=>text.trim()).filter(Boolean),
-      ingredients:[...rows.children].map(row=>[row.querySelector('select').value,row.querySelector('input').valueAsNumber]),
+      ingredients:readOwnIngredients(rows),
       nutrients:ownNutrition(NUTRIENTS.map((_,i)=>form.elements['nutrient-'+i].valueAsNumber)),
     };
     if (!validOwnRecipe(draft)) {$('#own-message').textContent='Bitte prüfe den Namen, die Zutaten und die Zubereitungsschritte.';return;}

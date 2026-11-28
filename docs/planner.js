@@ -71,7 +71,7 @@ function pantryCovers(recipe, portions) {
 
 function eligibleSurpriseSnacks(respectFilters = true, preferences = {flavor:'any',minutes:30,pantryOnly:false}) {
   const limit = Math.min(surpriseLimit, preferences.minutes, respectFilters ? state.maxTime || surpriseLimit : surpriseLimit);
-  return RECIPES.filter(recipe => {
+  return suggestedRecipes().filter(recipe => {
     if (recipe.kind !== 'snack' || !Number.isFinite(recipe.totalTime) || recipe.totalTime > limit || !intolerancesFit(recipe)) return false;
     const taste = snackFlavor(recipe);
     if (preferences.flavor !== 'any' && preferences.flavor !== taste) return false;
@@ -263,7 +263,7 @@ function fitScore(nutrients, remaining, focus) {
 }
 
 function fitnessMatches(remaining, kind, focus) {
-  const options = [...RECIPES, ...foods];
+  const options = [...suggestedRecipes(), ...foods];
   return options.filter(item => dietFits(item) && (kind === 'all' || (item.kind || 'meal') === kind) &&
     [...upperLimits].every(i => remaining[i] == null || item.nutrients[i] <= remaining[i] + 1e-8))
     .map(item => ({item,score:fitScore(item.nutrients, remaining, focus)}))
@@ -359,7 +359,7 @@ function openFitness(modeOverride) {
 
 function pantryMatches(have) {
   const stapleSet = new Set(state.includeBasics ? pantryBasics : []);
-  return RECIPES.filter(dietFits).map(recipe => {
+  return suggestedRecipes().filter(dietFits).map(recipe => {
     const needed = Object.keys(recipe.ingredients).filter(id => !stapleSet.has(id));
     const matched = needed.filter(id => have.has(id)).length;
     const missing = needed.filter(id => !have.has(id));

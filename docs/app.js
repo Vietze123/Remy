@@ -56,8 +56,47 @@ function withinTimeFilter(recipe) {
   return state.maxTime === 0 || totalRecipeTime(recipe) <= state.maxTime;
 }
 
+function hiddenRecipeIds() {
+  return Array.isArray(state.hiddenRecipes) ? state.hiddenRecipes : [];
+}
+
+function suggestedRecipes() {
+  const hidden = new Set(hiddenRecipeIds());
+  return RECIPES.filter(recipe => !hidden.has(recipe.id));
+}
+
+function setRecipeHidden(id, hidden) {
+  const ids = new Set(hiddenRecipeIds());
+  if (hidden) ids.add(id);
+  else ids.delete(id);
+  state.hiddenRecipes = [...ids];
+  resetRecipeDeck();
+  save();
+  render();
+}
+
+function openHiddenRecipes() {
+  const ids = new Set(hiddenRecipeIds());
+  const recipes = RECIPES.filter(recipe => ids.has(recipe.id))
+    .sort((a,b) => a.title.localeCompare(b.title,'de'));
+  openModal(`<h2>Ausgeblendete Rezepte</h2>
+    <p class="muted">Auf diesem Browser ausgeblendete Rezepte erscheinen erst nach dem Wiedereinblenden wieder in Vorschlägen.</p>
+    ${recipes.length ? `<ul class="balance-log">${recipes.map(recipe => `<li class="planner-result"><strong>${recipe.title}</strong>
+      <div><button type="button" class="cook-secondary" data-restore-recipe="${recipe.id}">Wieder einblenden</button></div></li>`).join('')}</ul>` :
+      '<p>Du hast noch keine Rezepte ausgeblendet.</p>'}`);
+  $('#modal-content').querySelectorAll('[data-restore-recipe]').forEach(button => {
+    button.setAttribute('aria-label', 'Wieder einblenden: '+recipeById(button.dataset.restoreRecipe).title);
+    button.onclick = () => {
+      setRecipeHidden(button.dataset.restoreRecipe,false);
+      openHiddenRecipes();
+      ($('#modal-content').querySelector('[data-restore-recipe]') ?? $('.close-modal')).focus();
+      toast('Rezept wieder eingeblendet.');
+    };
+  });
+}
+
 function available() {
-  return RECIPES.filter(recipe => dietFits(recipe) && kindFits(recipe) && withinTimeFilter(recipe) && advancedRecipeFits(recipe) &&
+  return suggestedRecipes().filter(recipe => dietFits(recipe) && kindFits(recipe) && withinTimeFilter(recipe) && advancedRecipeFits(recipe) &&
     (state.filter !== 'vegetarian' || recipe.vegetarian) &&
     (state.filter !== 'quick' || totalRecipeTime(recipe) < 30) &&
     (state.filter !== 'protein' || recipe.nutrients[1] >= 30));
@@ -329,7 +368,7 @@ function undo() {
 function openModal(html){$('#modal-content').innerHTML=html;if(!$('#modal').open)$('#modal').showModal()}
 let detailMode = "recipe";
 function detail(id,people=state.people,mode="recipe"){detailId=id;detailPeople=people;detailMode=mode;drawDetail()}
-function drawDetail(){const r=recipeById(detailId);openModal(`${plannerDetailBack ? '<button class="cook-secondary" data-planner-return="true">Zurück zu den Vorschlägen</button>' : ''}${detailMode === 'surprise' ? '<div class="snack-surprise-heading"><strong>Snack-Überraschung</strong><button class="cook-secondary" data-snack-again="true">Anderer Snack</button></div>' : ''}<div class="eyebrow">${timeLabel(r)} · ${r.kind === 'snack' ? 'Snack' : 'Hauptgericht'}${cuisineTag(r)}</div><h2>${r.title}</h2><div class="routine-actions">${favoriteButton(r.id)}${r.nutrients.every(Number.isFinite) ? eatenButton(r.id) : ''}</div><p class="muted">${r.description}</p><img class="detail-photo" src="${photo(r,800)}" alt="${r.title} – Serviervorschlag"><div class="detail-tools"><strong>Zutaten</strong><button type="button" class="cook-secondary" id="recipe-adapt">Rezept mit KI anpassen</button><div class="portions"><button id="detail-minus" aria-label="Eine Person weniger">−</button><span>${detailPeople} ${detailPeople===1?'Person':'Personen'}</span><button id="detail-plus" aria-label="Eine Person mehr">+</button></div></div>${Object.entries(r.ingredients).map(([id,q])=>`<div class="ingredient"><span>${INGREDIENTS[id][0]}</span><strong>${fmt(q*detailPeople)} ${INGREDIENTS[id][1]}</strong></div>`).join('')}<h3>So wird’s lecker</h3><ol class="steps">${r.steps.map(s=>`<li>${s}</li>`).join('')}</ol><h3>Nährwerte pro Portion</h3><div class="nutrient-row"><b>Nährstoff</b><b>Menge</b><b>Tageswert</b></div>${NUTRIENTS.map(([name,unit,ref],i)=>`<div class="nutrient-row"><span>${name}</span><strong>${r.nutrients[i] === null ? '–' : fmt(r.nutrients[i])+' '+unit}</strong><span>${r.nutrients[i] !== null && nutrientPercent(i,r.nutrients[i]) !== null ? nutrientPercent(i,r.nutrients[i]) + ' %' : '–'}</span></div>`).join('')}<p class="detail-source">Geschätzte Nährwerte, abhängig von Produkt und Zubereitung. Portionsänderungen skalieren die Zutaten; die Werte pro Portion bleiben gleich. Referenzmenge für einen durchschnittlichen Erwachsenen: 8.400 kJ / 2.000 kcal. Die Prozente beziehen sich auf deine eigenen Tageswerte, sofern eingestellt, sonst auf die EU-Referenz. Für Ballaststoffe ist hier keine EU-Referenz hinterlegt. Vitamine und Mineralstoffe sind mangels verlässlicher Rezeptdaten nicht ausgewiesen.<br><a href="https://eur-lex.europa.eu/eli/reg/2011/1169/2018-01-01/eng" target="_blank" rel="noopener">Quelle: EU-Verordnung 1169/2011, Anhang XIII</a> · Foto: ${r.sharedPhoto ? "KI-Beispielfoto der Rezeptgruppe" : r.asset ? 'KI-Serviervorschlag' : 'illustrativer Serviervorschlag (Unsplash)'}.</p><button id="detail-add" class="primary full-width">Für ${detailPeople} ${detailPeople===1?'Person':'Personen'} einplanen</button>`);$('#recipe-adapt').onclick=()=>openRecipeAdaptation(r,detailPeople,detailMode);$('#detail-minus').onclick=()=>{detailPeople=Math.max(1,detailPeople-1);drawDetail()};$('#detail-plus').onclick=()=>{detailPeople=Math.min(12,detailPeople+1);drawDetail()};$('#detail-add').onclick=()=>{const m=addRecipe(r.id,detailPeople,detailMode === 'discovery' ? pendingDay : null);if(m){$('#modal').close();render()}}}
+function drawDetail(){const r=recipeById(detailId);openModal(`${plannerDetailBack ? '<button class="cook-secondary" data-planner-return="true">Zurück zu den Vorschlägen</button>' : ''}${detailMode === 'surprise' ? '<div class="snack-surprise-heading"><strong>Snack-Überraschung</strong><button class="cook-secondary" data-snack-again="true">Anderer Snack</button></div>' : ''}<div class="eyebrow">${timeLabel(r)} · ${r.kind === 'snack' ? 'Snack' : 'Hauptgericht'}${cuisineTag(r)}</div><h2>${r.title}</h2><div class="routine-actions">${favoriteButton(r.id)}${r.nutrients.every(Number.isFinite) ? eatenButton(r.id) : ''}</div><p class="muted">${r.description}</p><img class="detail-photo" src="${photo(r,800)}" alt="${r.title} – Serviervorschlag"><div class="detail-tools"><strong>Zutaten</strong><button type="button" class="cook-secondary" id="recipe-adapt">Rezept mit KI anpassen</button><div class="portions"><button id="detail-minus" aria-label="Eine Person weniger">−</button><span>${detailPeople} ${detailPeople===1?'Person':'Personen'}</span><button id="detail-plus" aria-label="Eine Person mehr">+</button></div></div>${Object.entries(r.ingredients).map(([id,q])=>`<div class="ingredient"><span>${INGREDIENTS[id][0]}</span><strong>${fmt(q*detailPeople)} ${INGREDIENTS[id][1]}</strong></div>`).join('')}<h3>So wird’s lecker</h3><ol class="steps">${r.steps.map(s=>`<li>${s}</li>`).join('')}</ol><h3>Nährwerte pro Portion</h3><div class="nutrient-row"><b>Nährstoff</b><b>Menge</b><b>Tageswert</b></div>${NUTRIENTS.map(([name,unit,ref],i)=>`<div class="nutrient-row"><span>${name}</span><strong>${r.nutrients[i] === null ? '–' : fmt(r.nutrients[i])+' '+unit}</strong><span>${r.nutrients[i] !== null && nutrientPercent(i,r.nutrients[i]) !== null ? nutrientPercent(i,r.nutrients[i]) + ' %' : '–'}</span></div>`).join('')}<p class="detail-source">Geschätzte Nährwerte, abhängig von Produkt und Zubereitung. Portionsänderungen skalieren die Zutaten; die Werte pro Portion bleiben gleich. Referenzmenge für einen durchschnittlichen Erwachsenen: 8.400 kJ / 2.000 kcal. Die Prozente beziehen sich auf deine eigenen Tageswerte, sofern eingestellt, sonst auf die EU-Referenz. Für Ballaststoffe ist hier keine EU-Referenz hinterlegt. Vitamine und Mineralstoffe sind mangels verlässlicher Rezeptdaten nicht ausgewiesen.<br><a href="https://eur-lex.europa.eu/eli/reg/2011/1169/2018-01-01/eng" target="_blank" rel="noopener">Quelle: EU-Verordnung 1169/2011, Anhang XIII</a> · Foto: ${r.sharedPhoto ? "KI-Beispielfoto der Rezeptgruppe" : r.asset ? 'KI-Serviervorschlag' : 'illustrativer Serviervorschlag (Unsplash)'}.</p>${!state.ownRecipes[r.id] ? `<div><button type="button" id="detail-visibility" class="cook-secondary">${hiddenRecipeIds().includes(r.id) ? 'Wieder einblenden' : 'Rezept ausblenden'}</button></div>` : ''}<button id="detail-add" class="primary full-width">Für ${detailPeople} ${detailPeople===1?'Person':'Personen'} einplanen</button>`);const visibility=$('#detail-visibility');if(visibility)visibility.onclick=()=>{const hidden=!hiddenRecipeIds().includes(r.id);setRecipeHidden(r.id,hidden);$('#modal').close();toast(hidden?'Rezept ausgeblendet. Unter „Meine Küche“ kannst du es wieder einblenden.':'Rezept wieder eingeblendet.');};$('#recipe-adapt').onclick=()=>openRecipeAdaptation(r,detailPeople,detailMode);$('#detail-minus').onclick=()=>{detailPeople=Math.max(1,detailPeople-1);drawDetail()};$('#detail-plus').onclick=()=>{detailPeople=Math.min(12,detailPeople+1);drawDetail()};$('#detail-add').onclick=()=>{const m=addRecipe(r.id,detailPeople,detailMode === 'discovery' ? pendingDay : null);if(m){$('#modal').close();render()}}}
 document.addEventListener('click',e=>{const b=e.target.closest('button, a[data-view]');if(!b)return;if(b.dataset.cookMeal){selectCookMeal(b.dataset.cookMeal);setView('cook');return}if(b.dataset.view){e.preventDefault();setView(b.dataset.view);return}if(b.dataset.filter){state.filter=b.dataset.filter;resetRecipeDeck();save();render();return}if(b.dataset.detail){const m=meals().find(x=>x.key===b.dataset.meal);detail(b.dataset.detail,m?.people||state.people);return}if(b.dataset.addDay!==undefined){pendingDay=Number(b.dataset.addDay);setView('discover');toast(`Dein nächster Swipe plant für ${days[pendingDay]}.`);return}if(b.dataset.adjust){const m=meals().find(x=>x.key===b.dataset.adjust);if(m){const next=Math.max(1,Math.min(12,m.people+Number(b.dataset.delta)));if(!allowedPortions(m,next)){toast('Die für Reste reservierten Portionen müssen zum Kochplan passen.');return}if(next>m.people&&!isLeftover(m))uncheckIncreasedIngredients(recipeById(m.id));m.people=next;save();render()}return}if(b.dataset.remove){if(!canRemoveMeal(state.week,b.dataset.remove))return;clearCookProgress(b.dataset.remove);state.plans[state.week]=meals().filter(m=>m.key!==b.dataset.remove);save();render();toast('Gericht aus dem Plan entfernt.')}});
 document.addEventListener('change',e=>{if(e.target.dataset.move){const m=meals().find(x=>x.key===e.target.dataset.move);const day=Number(e.target.value);if(!m||!Number.isInteger(day)||day<0||day>=days.length)return;if(!allowedMealDay(m,day)){toast('Reste müssen nach dem Kochtag liegen.');render();return}m.day=day;save();render()}if(e.target.dataset.check){state.checked[state.week+'|'+e.target.dataset.check]=e.target.checked;save();renderShop();const replacement=$(`[data-check="${e.target.dataset.check}"]`);if(replacement && !replacement.closest('details:not([open])'))replacement.focus();else $('#shopping-done summary')?.focus()}});
 $('#skip').onclick=()=>swipe(false);$('#like').onclick=()=>swipe(true);$('#detail').onclick=()=>{if(current())detail(current().id,state.people,'discovery')};$('#undo').onclick=undo;
@@ -499,6 +538,7 @@ function renderCook() {
 
 initOwnRecipes();
 $('#own-recipes-open').onclick=openOwnRecipes;
+$('#hidden-recipes-open').onclick=openHiddenRecipes;
 initPlanner();
 initRoutines();
 $('#date-tag').textContent=today.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});render();

@@ -22,7 +22,7 @@ function assistantPlan(criteria,{fromDate,stock={}}={}) {
   const excluded = excludeIngredients.map(assistantIngredientIds);
   if (excluded.some(ids=>!ids.length)) throw new Error('Mindestens eine auszuschließende Zutat konnte Remy nicht zuordnen. Bitte formuliere den Wunsch genauer.');
   const preferred = preferIngredients.map(assistantIngredientIds);
-  const candidates = RECIPES.filter(recipe =>
+  const candidates = suggestedRecipes().filter(recipe =>
     recipe.kind !== 'snack' && dietFits(recipe) && advancedRecipeFits(recipe) && withinTimeFilter(recipe) &&
     (!criteria.vegetarian || recipe.vegetarian) && (!criteria.vegan || recipe.vegan) &&
     (maxMinutes === null || totalRecipeTime(recipe) <= maxMinutes) &&

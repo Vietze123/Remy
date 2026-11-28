@@ -13,4 +13,9 @@ name = "ACCOUNT_LIMIT"
 namespace_id = "65002"
 simple = { limit = 8, period = 60 }
 
+[[d1_databases]]
+binding = "REMY_ACCOUNTS"
+database_name = "remy-accounts"
+database_id = "e8cca544-2ba8-49ee-9277-48599372c60d"
+
 # Bind the provisioned database as REMY_ACCOUNTS. See ACCOUNTS.md.

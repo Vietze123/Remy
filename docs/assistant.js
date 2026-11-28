@@ -10,8 +10,11 @@ function assistantIngredientIds(name) {
     rind:['groundBeef','groundMixed','beefStrips'],
     schwein:['groundPork','groundMixed','porkTenderloin'],
   };
-  return Object.hasOwn(aliases,needle) ? aliases[needle] : Object.keys(INGREDIENTS).filter(id =>
-    assistantNormalize(INGREDIENTS[id][0]).includes(needle));
+  if (Object.hasOwn(aliases,needle)) return aliases[needle];
+  const keys=Object.keys(INGREDIENTS);
+  const exact=keys.filter(id=>assistantNormalize(INGREDIENTS[id][0])===needle ||
+    ingredientAliases[id]?.split(';').some(alias=>assistantNormalize(alias)===needle));
+  return exact.length ? exact : keys.filter(id=>assistantNormalize(INGREDIENTS[id][0]).includes(needle));
 }
 
 function assistantPlan(criteria,{fromDate,stock={}}={}) {
@@ -181,7 +184,8 @@ function remyForm({title,fields,action,notice,back,run}) {
 }
 
 function remyCatalog() {
-  return Object.entries(INGREDIENTS).map(([id,[name,unit]])=>[id,name,unit].join('|')).join('\n');
+  return Object.entries(INGREDIENTS).map(([id,[name,unit]])=>
+    [id,name,unit,...(ingredientAliases[id]?[ingredientAliases[id]]:[])].join('|')).join('\n');
 }
 
 function remyButton(container,label,action) {

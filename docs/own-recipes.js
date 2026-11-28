@@ -155,7 +155,7 @@ function editOwnRecipe(id,template) {
     button.disabled=true;
     message.textContent='Remy erstellt den Rezeptentwurf …';
     try {
-      const catalog=keys.map(key=>[key,...INGREDIENTS[key].slice(0,2)].join('|')).join('\n');
+      const catalog=remyCatalog();
       const data=await askRemy('recipe',{wish,catalog});
       if (!form.isConnected) return;
       const draft=data.recipe;

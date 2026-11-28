@@ -1,5 +1,5 @@
-const glutenIngredients = new Set(['pasta', 'tortilla', 'soy', 'noodles', 'bread', 'couscous', 'flour', 'biscuits', 'gochujang']);
-const lactoseIngredients = new Set(['feta', 'parmesan', 'yogurt', 'cottage', 'mozzarella', 'cheddar', 'biscuits']);
+const glutenIngredients = new Set(['pasta', 'tortilla', 'soy', 'noodles', 'bread', 'couscous', 'flour', 'biscuits', 'gochujang', 'fishSticks', 'whitePasta', 'gnocchi', 'bulgur', 'oats', 'breadcrumbs', 'oatDrink']);
+const lactoseIngredients = new Set(['feta', 'parmesan', 'yogurt', 'cottage', 'mozzarella', 'cheddar', 'biscuits', 'milk', 'quark', 'skyr', 'creamCheese', 'sourCream', 'cremeFraiche', 'cream', 'butter', 'greekYogurt']);
 const pantryBasics = ['oil', 'salt', 'pepper'];
 const upperLimits = new Set([4, 5, 7]);
 const macroIndices = [0, 1, 2, 3];
@@ -382,10 +382,13 @@ function openPantry() {
     <div id="pantry-results" class="planner-results" aria-live="polite"></div>`);
   $('#pantry-photo').onclick = openPantryPhoto;
   const list = $('#pantry-options');
-  const normalize = value => value.toLocaleLowerCase('de').normalize('NFD').replace(/\p{Diacritic}/gu,'');
+  const normalize = value => value.toLocaleLowerCase('de').replaceAll('ß','ss').normalize('NFD').replace(/\p{Diacritic}/gu,'');
   $('#pantry-search').oninput = event => {
     const query = normalize(event.target.value.trim());
-    for (const row of list.children) row.hidden = !normalize(row.textContent).includes(query);
+    for (const row of list.children) {
+      const id=row.querySelector('[data-stock-id]').dataset.stockId;
+      row.hidden=!normalize(row.textContent+' '+(ingredientAliases[id]??'')).includes(query);
+    }
   };
   function showMatches() {
     const results = $('#pantry-results');

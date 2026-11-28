@@ -115,12 +115,14 @@ function shuffledRecipes(list, previousId) {
     [shuffled[0], shuffled[j]] = [shuffled[j], shuffled[0]];
   }
   // Avoid clustering dishes that use the same preparation or seasonal filling.
-  const style = recipe => recipe?.asset?.match(/^remy-family-(.+)\.webp$/)?.[1];
+  const style = recipe => recipe?.photoFamily ?? recipe?.asset?.match(/^remy-family-(.+)\.webp$/)?.[1];
   const filling = recipe => recipe?.id.match(/^remy-season-\d+-\d+|^remy-new-snack-\d+/)?.[0];
   const lastStyles = [style(recipeById(previousId))];
   const lastFillings = [filling(recipeById(previousId))];
   for (let i=0;i<shuffled.length;i++) {
+    const previous=recipeById(previousId);
     const inWindow = candidate => candidate !== undefined && candidate.id !== previousId &&
+      (candidate.asset ?? candidate.image) !== (previous?.asset ?? previous?.image) &&
       (!style(candidate) || !lastStyles.includes(style(candidate))) &&
       (!filling(candidate) || !lastFillings.includes(filling(candidate)));
     // Keep the initial shuffle whenever it already offers a different kind of dish.

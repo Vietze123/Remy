@@ -5,7 +5,7 @@ const vm = require('node:vm');
 
 const docs = path.resolve(__dirname,'../docs');
 const context = vm.createContext({});
-for (const script of ['recipes.js','catalog.js','expansion.js','world-kitchen.js','planner.js']) {
+for (const script of ['recipes.js','catalog.js','expansion.js','world-kitchen.js','meat-kitchen.js','planner.js']) {
   vm.runInContext(fs.readFileSync(path.join(docs,script),'utf8'),context,{filename:script});
 }
 const recipes = vm.runInContext(`RECIPES.map(recipe => ({

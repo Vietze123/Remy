@@ -78,7 +78,7 @@ function addExpansionRecipe({id,title,time,kind,steps,asset,sharedPhoto=false,cu
     ...prepared.map(value => typeof value === 'string' ? [value] : value),
   ]);
   const keys = Object.keys(ingredients);
-  const vegetarian = !keys.some(key => ['salmon','chicken','cod','turkey','tuna'].includes(key));
+  const vegetarian = !keys.some(key => INGREDIENTS[key][2] === 'Fisch & Fleisch' || key === 'tuna');
   const vegan = vegetarian && !keys.some(key => ['egg','feta','mozzarella','cheddar','yogurt','yogurtLF','skyrLF','cottage','biscuits','honey'].includes(key));
   RECIPES.push({id,title,time,totalTime:time,kind,vegetarian,vegan,nutrients:estimateExpansionNutrition(ingredients),ingredients,
     description:'',steps:steps.map(([instruction]) => instruction),asset,sharedPhoto,cuisine,flavor});
@@ -90,10 +90,18 @@ const keyOf = (quantities, choices) => Object.keys(quantities).find(key => choic
 const spiceNames = ['garlic','ginger','curry','sweetPaprika','pepper','salt'];
 const finishNames = ['lemon','basil','feta','mozzarella','cheddar','yogurt','yogurtLF','cottage','avocado','tahini','sesame','soy','tuna'];
 const freshProtein = ['chicken','turkey','salmon','cod'];
+const meatCuts = Object.create(null);
 
 function freshProteinStep(quantities) {
   const key = keyOf(quantities,freshProtein);
   if (!key) return null;
+  if (Object.hasOwn(meatCuts,key)) {
+    const cut = meatCuts[key];
+    const method = cut.ground
+      ? 'Das Hackfleisch krümelig anbraten und dabei größere Stücke mit dem Pfannenwender zerteilen.'
+      : 'Das Fleisch auf einem separaten Brett in dünne Streifen schneiden und in der heißen Pfanne portionsweise anbraten.';
+    return [`Olivenöl erhitzen. ${method} Das Fleisch vollständig durchgaren. An allen Stellen mindestens 70 °C für 2 Minuten erreichen. Hände, Brett und Geräte nach Kontakt mit rohem Fleisch reinigen. Gegartes Fleisch auf einem sauberen Teller beiseitestellen.`, {[key]:quantities[key],oil:5}];
+  }
   const temperature = ['chicken','turkey'].includes(key) ? 75 : 63;
   const prep = ['chicken','turkey'].includes(key) ? 'Rohes Geflügel separat vorbereiten. Hände und Arbeitsflächen danach reinigen.' : 'Fisch trocken tupfen.';
   return [`${prep} ${INGREDIENTS[key][0]} in Olivenöl in einer Pfanne braten, bis ${temperature} °C Kerntemperatur erreicht sind. Beiseitestellen.`, {[key]:quantities[key],oil:5}];

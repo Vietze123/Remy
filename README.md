@@ -1,6 +1,6 @@
 # Remy · Dein Essensplaner
 
-Remy ist ein mobiler Essensplaner mit 500 Rezepten, davon 375 Hauptgerichte und 125 Snacks. Die App enthält eine Swipe-Ansicht, eine filterbare Rezeptliste mit CSV-Export, Wochenplan und Einkaufsliste, Kochmodus, Vorräte und Tagesbilanz.
+Remy ist ein mobiler Essensplaner mit 650 Rezepten, davon 525 Hauptgerichte und 125 Snacks. Die App enthält eine Swipe-Ansicht, eine filterbare Rezeptliste mit CSV-Export, Wochenplan und Einkaufsliste, Kochmodus, Vorräte und Tagesbilanz.
 
 ## Auf GitHub Pages veröffentlichen
 
@@ -27,7 +27,7 @@ python -m http.server 8000 --directory docs
 
 ## Rezepte pflegen
 
-Die Rezeptdaten liegen in `docs/recipes.js`, `docs/catalog.js`, `docs/expansion.js` und `docs/world-kitchen.js`. Wenn du Rezepte, Filterregeln oder die Vorlage der Rezeptliste änderst, erzeuge die Liste mit Node.js neu.
+Die Rezeptdaten liegen in `docs/recipes.js`, `docs/catalog.js`, `docs/expansion.js`, `docs/world-kitchen.js` und `docs/meat-kitchen.js`. Wenn du Rezepte, Filterregeln oder die Vorlage der Rezeptliste änderst, erzeuge die Liste mit Node.js neu.
 
 ```sh
 node scripts/build-recipe-list.cjs

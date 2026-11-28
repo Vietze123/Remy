@@ -65,27 +65,22 @@ function openRemyAssistant() {
   const week = state.week;
   openModal(`<h2>KI-Planungsassistenz</h2>
     <form id="remy-assistant-form">
-      <label class="field">Remy-Testpasswort<input type="password" name="token" autocomplete="off" required></label>
+      <p class="muted" data-remy-quota role="status"></p>
       <label class="field">Dein Planungswunsch<textarea name="wish" rows="4" maxlength="1200" required placeholder="Fünf Abendessen für zwei, bis 30 Minuten, gerne mit Brokkoli"></textarea></label>
       <p class="muted">Dein Wunsch wird über Cloudflare an OpenAI gesendet. Vorschläge gelten für freie Tage. Gluten und Laktose stellst du unter „Weitere Filter“ ein.</p>
       <button class="primary full-width">Plan vorschlagen</button>
     </form><div id="remy-assistant-result" aria-live="polite"></div>`);
   const form = $('#remy-assistant-form');
+  refreshRemyQuota(form.querySelector('[data-remy-quota]'));
   const result = $('#remy-assistant-result');
   form.onsubmit = async event => {
     event.preventDefault();
     const button = form.querySelector('button');
-    const {token,wish} = form.elements;
+    const {wish} = form.elements;
     button.disabled = true;
     result.textContent = 'Remy erstellt deinen Vorschlag …';
     try {
-      const response = await fetch(remyAssistantUrl,{
-        method:'POST',signal:AbortSignal.timeout(25000),
-        headers:{'Content-Type':'application/json',Authorization:'Bearer '+token.value.trim()},
-        body:JSON.stringify({wish:wish.value.trim()}),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Der Assistent ist gerade nicht erreichbar.');
+      const data=await askRemy('plan',{wish:wish.value.trim()});
       if (!form.isConnected || !$('#modal').open) return;
       const {plan,unmatched,requested} = assistantPlan(data.criteria);
       result.innerHTML = `<h3>Dein Wochenvorschlag</h3><ol>${plan.map(item=>
@@ -115,7 +110,31 @@ function openRemyAssistant() {
 
 $('#remy-assistant-open').onclick = openRemyAssistant;
 
-async function askRemy(route, token, payload) {
+function showRemyQuota(target,data) {
+  if (!target || !Number.isInteger(data.remaining)) return;
+  target.textContent=data.sharedAvailable===false
+    ? 'Das gemeinsame KI-Kontingent ist für heute aufgebraucht.'
+    : `Heute noch ${data.remaining} von ${data.dailyLimit} KI-Anfragen verfügbar.`;
+}
+
+async function refreshRemyQuota(target) {
+  if (!target) return;
+  if (!remyAccount.aiToken()) {
+    target.textContent='Melde dich bei Remy an, um die KI zu nutzen.';
+    return;
+  }
+  try {
+    const quota=await remyAccount.aiQuota();
+    if(target.isConnected) showRemyQuota(target,quota);
+  } catch(error) {
+    if(target.isConnected) target.textContent=error.message;
+  }
+}
+
+async function askRemy(route,payload) {
+  const token=remyAccount.aiToken();
+  if (!token) throw new Error('Melde dich bei Remy an, um die KI zu nutzen.');
+  const quota=$('#modal-content [data-remy-quota]');
   const response = await fetch(new URL('/api/'+route,remyAssistantUrl), {
     method:'POST', signal:AbortSignal.timeout(45000),
     headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
@@ -123,17 +142,19 @@ async function askRemy(route, token, payload) {
   });
   if (response.status===404) throw new Error('Der Cloudflare-Worker muss für diese Funktion aktualisiert werden.');
   const data = await response.json();
+  showRemyQuota(quota,data);
   if (!response.ok) throw new Error(data.error || 'Remy ist gerade nicht erreichbar.');
   return data;
 }
 
 function remyForm({title,fields,action,notice,back,run}) {
   openModal(`<h2>${title}</h2><form id="remy-feature">
-    ${fields}<label class="field">Remy-Testpasswort<input name="token" type="password" autocomplete="off" required></label>
+    ${fields}<p class="muted" data-remy-quota role="status"></p>
     <p class="muted">${notice}</p><button class="primary" type="submit">${action}</button>
     ${back?'<button type="button" class="cook-secondary" id="remy-feature-back">Zurück</button>':''}
     </form><p id="remy-feature-status" role="status"></p><div id="remy-feature-result"></div>`);
   const form=$('#remy-feature');
+  refreshRemyQuota(form.querySelector('[data-remy-quota]'));
   const status=$('#remy-feature-status');
   const result=$('#remy-feature-result');
   const active=()=>form.isConnected && $('#modal').open;
@@ -141,13 +162,12 @@ function remyForm({title,fields,action,notice,back,run}) {
   form.onsubmit=async event=>{
     event.preventDefault();
     const button=form.querySelector('[type=submit]');
-    const token=form.elements.token.value.trim();
-    if (!token) {status.textContent='Bitte gib das Remy-Testpasswort ein.';return;}
+    if (!remyAccount.aiToken()) {status.textContent='Melde dich bei Remy an, um die KI zu nutzen.';return;}
     button.disabled=true;
     status.textContent='Remy arbeitet an deinem Vorschlag …';
     result.replaceChildren();
     try {
-      const show=await run(form.elements,token);
+      const show=await run(form.elements);
       if (active()) {
         status.textContent='';
         show(result);
@@ -263,9 +283,9 @@ function openPantryPhoto() {
     title:'Kühlschrank per Foto erfassen', action:'Foto auswerten', back:openPantry,
     fields:'<label class="field">Kühlschrankfoto<input name="image" type="file" accept="image/*" capture="environment" required></label>',
     notice:'Das verkleinerte Foto und der Zutatenkatalog werden an Cloudflare und OpenAI gesendet. Prüfe die erkannten Zutaten. Ohne Mengenangabe wird die Zutat nur markiert.',
-    async run(fields,token) {
+    async run(fields) {
       const image=await remyPhotoData(fields.image.files[0]);
-      const {items}=await askRemy('pantry-photo',token,{image,catalog:remyCatalog()});
+      const {items}=await askRemy('pantry-photo',{image,catalog:remyCatalog()});
       return result=>reviewRemyStock(result,items,'Vorräte übernehmen');
     },
   });
@@ -279,8 +299,8 @@ function openRemyLeftovers() {
     fields:`<label class="field">Was ist da und was soll Remy einplanen?<textarea name="wish" maxlength="1200" rows="4" placeholder="200 g Rinderhack, 1 Zucchini, morgen etwas in 20 Minuten" required></textarea></label>
     <p class="muted">Woche ab ${week}. Remy plant ab heute oder dem gewünschten Starttag auf freie Tage dieser Woche.</p>`,
     notice:'Dein Text und der Zutatenkatalog werden an Cloudflare und OpenAI gesendet. Die Rezeptauswahl berücksichtigt deine Filter und deinen gespeicherten Vorrat.',
-    async run(fields,token) {
-      const {criteria,items,startOffset}=await askRemy('leftovers',token,{wish:fields.wish.value.trim(),catalog:remyCatalog()});
+    async run(fields) {
+      const {criteria,items,startOffset}=await askRemy('leftovers',{wish:fields.wish.value.trim(),catalog:remyCatalog()});
       return result=>{
         const preview=document.createElement('div');
         const start=new Date(today);
@@ -336,8 +356,8 @@ function openRecipeAdaptation(recipe,people,mode) {
     title:'Rezept mit KI anpassen', action:'Anpassung vorschlagen', back:()=>detail(recipe.id,people,mode),
     fields:'<label class="field">Was soll Remy ändern?<textarea name="wish" maxlength="1200" rows="4" placeholder="Ich habe keinen Feta. Was kann ich stattdessen verwenden?" required></textarea></label>',
     notice:'Rezept, Wunsch und Zutatenkatalog werden an Cloudflare und OpenAI gesendet. Bei Unverträglichkeiten prüfe die Zutatenlisten und Hinweise auf der Verpackung.',
-    async run(fields,token) {
-      const {recipe:draft,note}=await askRemy('adapt',token,{wish:fields.wish.value.trim(),recipe:remyRecipeContext(recipe,people),catalog:remyCatalog()});
+    async run(fields) {
+      const {recipe:draft,note}=await askRemy('adapt',{wish:fields.wish.value.trim(),recipe:remyRecipeContext(recipe,people),catalog:remyCatalog()});
       const template={
         title:draft.title.slice(0,100),time:draft.time,steps:draft.steps.slice(0,30).map(step=>step.slice(0,500)),
         ingredients:draft.ingredients.slice(0,40).map(({id,amount,name})=>[Object.hasOwn(INGREDIENTS,id)?id:null,amount,name]),
@@ -356,8 +376,8 @@ function openCookQuestion(recipe,people,step) {
     title:'Remy beim Kochen fragen', action:'Frage stellen',
     fields:'<label class="field">Deine Frage<textarea name="wish" maxlength="1200" rows="4" placeholder="Kann ich diesen Schritt vorbereiten?" required></textarea></label>',
     notice:'Frage, Rezept und aktueller Kochschritt werden an Cloudflare und OpenAI gesendet.',
-    async run(fields,token) {
-      const {answer}=await askRemy('cook',token,{wish:fields.wish.value.trim(),recipe:remyRecipeContext(recipe,people,step)});
+    async run(fields) {
+      const {answer}=await askRemy('cook',{wish:fields.wish.value.trim(),recipe:remyRecipeContext(recipe,people,step)});
       return result=>remyNote(result,answer);
     },
   });

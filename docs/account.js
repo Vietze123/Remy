@@ -163,5 +163,5 @@ const remyAccount = (() => {
   window.addEventListener('beforeunload',event=>{
     if(session?.dirty) {event.preventDefault();event.returnValue='';}
   });
-  return {read:()=>session ? snapshot(session.snapshot) : read(localStorage,guestKey),write,init};
+  return {read:()=>session ? snapshot(session.snapshot) : read(localStorage,guestKey),write,init,aiToken:()=>session?.token,aiQuota:()=>call('ai-quota')};
 })();

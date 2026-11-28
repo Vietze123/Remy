@@ -102,8 +102,40 @@ async function accountBody(request,maxBytes) {
   return JSON.parse(text+decoder.decode());
 }
 
+
+const aiDailyAccountLimit = 10;
+const aiDailyTotalLimit = 100;
+const aiDayFormat = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'});
+let aiQuotaSchema;
+
+function ensureAiQuota(db) {
+  aiQuotaSchema ??= db.prepare(`CREATE TABLE IF NOT EXISTS remy_ai_daily (
+    day TEXT NOT NULL, username TEXT NOT NULL, used INTEGER NOT NULL,
+    PRIMARY KEY (day,username)
+  )`).run().catch(error=>{aiQuotaSchema=undefined;throw error;});
+  return aiQuotaSchema;
+}
+
+async function aiQuota(db,day,username) {
+  await ensureAiQuota(db);
+  const row=await db.prepare('SELECT COALESCE(SUM(used),0) AS total, COALESCE(SUM(CASE WHEN username=? THEN used ELSE 0 END),0) AS personal FROM remy_ai_daily WHERE day=?')
+    .bind(username,day).first();
+  return {remaining:Math.max(0,aiDailyAccountLimit-row.personal),dailyLimit:aiDailyAccountLimit,sharedAvailable:row.total<aiDailyTotalLimit};
+}
+
+async function reserveAiRequest(db,day,username) {
+  await ensureAiQuota(db);
+  return db.prepare(`INSERT INTO remy_ai_daily(day,username,used)
+    SELECT ?1,?2,1 WHERE (
+      SELECT COALESCE(SUM(used),0) FROM remy_ai_daily WHERE day=?1
+    ) < ?3
+    ON CONFLICT(day,username) DO UPDATE SET used=remy_ai_daily.used+1
+    WHERE remy_ai_daily.used < ?4
+    RETURNING used`).bind(day,username,aiDailyTotalLimit,aiDailyAccountLimit).first();
+}
+
 async function handleAccounts(request,env,path) {
-  const expected={status:'GET',data:'GET',save:'POST',register:'POST',login:'POST',reset:'POST',logout:'POST'};
+  const expected={status:'GET','ai-quota':'GET',data:'GET',save:'POST',register:'POST',login:'POST',reset:'POST',logout:'POST'};
   const action=path.slice('/api/account/'.length);
   if (!Object.hasOwn(expected,action)) return reply({error:'Unbekannte Kontofunktion.'},404);
   if(request.method==='OPTIONS') return new Response(null,{status:204,headers});
@@ -168,6 +200,7 @@ async function handleAccounts(request,env,path) {
     }
     const session=await accountSession(request,db);
     if (!session) return reply({error:'Bitte melde dich erneut an.'},401);
+    if(action==='ai-quota') return reply(await aiQuota(db,aiDayFormat.format(new Date()),session.username));
     if(action==='logout') {
       await db.prepare('DELETE FROM remy_sessions WHERE token_hash=?').bind(session.token_hash).run();
       return reply({ok:true});
@@ -201,11 +234,14 @@ export default {
     if (request.headers.get('Origin') !== origin) return reply({error:'Zugriff abgelehnt.'},403);
     if (request.method === 'OPTIONS') return new Response(null,{status:204,headers});
     if (request.method !== 'POST') return reply({error:'Methode nicht erlaubt.'},405);
-    if (!env.REMY_ACCESS_TOKEN || !env.OPENAI_API_KEY || !env.PLAN_LIMIT) return reply({error:'Assistent noch nicht eingerichtet.'},503);
-    const auth = request.headers.get('Authorization');
-    if (auth !== 'Bearer '+env.REMY_ACCESS_TOKEN) return reply({error:'Testzugang erforderlich.'},401);
-    const {success} = await env.PLAN_LIMIT.limit({key:'remy-private-beta'});
-    if (!success) return reply({error:'Bitte versuche es in einer Minute erneut.'},429);
+    if (!env.REMY_ACCOUNTS || !env.OPENAI_API_KEY) return reply({error:'Assistent noch nicht eingerichtet.'},503);
+    let aiSession;
+    try {
+      aiSession=await accountSession(request,env.REMY_ACCOUNTS);
+    } catch {
+      return reply({error:'Die Kontoanmeldung konnte gerade nicht geprüft werden.'},503);
+    }
+    if (!aiSession) return reply({error:'Melde dich bei Remy an, um die KI zu nutzen.'},401);
     const reader = request.body?.getReader();
     if (!reader) return reply({error:'Bitte gib deinen Planungswunsch ein.'},400);
     const maxBytes = feature?.photo ? 1_500_000 : feature ? 32_000 : 8192;
@@ -235,6 +271,19 @@ export default {
         typeof payload.recipe.title !== 'string' || !Array.isArray(payload.recipe.steps) || !Array.isArray(payload.recipe.ingredients))) {
       return reply({error:'Das Rezept fehlt oder ist ungültig.'},400);
     }
+    const day=aiDayFormat.format(new Date());
+    let quota;
+    try {
+      const reservation=await reserveAiRequest(env.REMY_ACCOUNTS,day,aiSession.username);
+      if (!reservation) {
+        quota=await aiQuota(env.REMY_ACCOUNTS,day,aiSession.username);
+        return reply({...quota,error:quota.remaining===0?'Deine 10 KI-Anfragen sind für heute aufgebraucht.':'Remys gemeinsames KI-Tageskontingent ist aufgebraucht.'},429);
+      }
+      quota={remaining:aiDailyAccountLimit-reservation.used,dailyLimit:aiDailyAccountLimit};
+    } catch {
+      return reply({error:'Das KI-Kontingent konnte gerade nicht geprüft werden.'},503);
+    }
+    const aiReply=(data,status)=>reply({...data,...quota},status);
     try {
       const response = await fetch('https://api.openai.com/v1/responses',{
         method:'POST', signal:AbortSignal.timeout(feature ? 38000 : 20000),
@@ -248,14 +297,14 @@ export default {
           text:{format:{type:'json_schema',name:feature?.name ?? (isRecipe?'remy_recipe':'remy_plan'),strict:true,schema:feature?.schema ?? (isRecipe?recipeDraft:criteria)}},
         }),
       });
-      if (!response.ok) return reply({error:'Der KI-Dienst ist gerade nicht verfügbar.'},502);
+      if (!response.ok) return aiReply({error:'Der KI-Dienst ist gerade nicht verfügbar.'},502);
       const result = await response.json();
       const output = result.output?.flatMap(item=>item.content??[]).find(item=>item.type==='output_text');
-      if (result.status !== 'completed' || !output?.text) return reply({error:'Der Wunsch konnte nicht ausgewertet werden.'},502);
+      if (result.status !== 'completed' || !output?.text) return aiReply({error:'Der Wunsch konnte nicht ausgewertet werden.'},502);
       const parsed=JSON.parse(output.text);
-      return reply(feature ? parsed : {[isRecipe?'recipe':'criteria']:parsed});
+      return aiReply(feature ? parsed : {[isRecipe?'recipe':'criteria']:parsed});
     } catch {
-      return reply({error:'Der KI-Dienst ist gerade nicht erreichbar.'},502);
+      return aiReply({error:'Der KI-Dienst ist gerade nicht erreichbar.'},502);
     }
   },
 };

@@ -71,7 +71,7 @@ function editOwnRecipe(id,template) {
       <details>
         <summary>Rezeptentwurf mit KI</summary>
         <p class="muted">Nur der eingegebene Rezepttext und die verfügbaren Zutaten werden an den KI-Dienst gesendet. Prüfe Mengen und Schritte vor dem Speichern.</p>
-        <label class="field">Remy-Testpasswort<input name="draft-token" type="password" autocomplete="off"></label>
+        <p class="muted" data-remy-quota role="status"></p>
         <label class="field">Rezeptidee oder Rezepttext<textarea name="draft-wish" rows="4" maxlength="1200"></textarea></label>
         <button type="button" id="own-ai" class="cook-secondary">KI-Entwurf erstellen</button>
       </details>
@@ -93,6 +93,9 @@ function editOwnRecipe(id,template) {
       <button type="button" id="own-back" class="cook-secondary">Meine Rezepte</button>
     </form>`);
   const form=$('#own-form');
+  form.querySelector('details').ontoggle=event=>{
+    if(event.currentTarget.open) refreshRemyQuota(form.querySelector('[data-remy-quota]'));
+  };
   const rows=$('#own-ingredients');
   const keys=Object.keys(INGREDIENTS).sort((a,b)=>INGREDIENTS[a][0].localeCompare(INGREDIENTS[b][0],'de'));
   function ingredientRow(id,qty,unmatched='') {
@@ -144,22 +147,16 @@ function editOwnRecipe(id,template) {
   $('#own-ai').onclick=async event=>{
     const button=event.currentTarget;
     const message=$('#own-message');
-    const token=form.elements['draft-token'].value.trim();
     const wish=form.elements['draft-wish'].value.trim();
-    if (!token || !wish) {message.textContent='Bitte gib dein Testpasswort und einen Rezepttext ein.';return;}
+    if (!remyAccount.aiToken()) {message.textContent='Melde dich bei Remy an, um die KI zu nutzen.';return;}
+    if (!wish) {message.textContent='Bitte gib einen Rezepttext ein.';return;}
     if ((form.elements.title.value || form.elements.steps.value || [...rows.querySelectorAll('select')].some(select=>select.value)) &&
       !confirm('Name, Zeit, Zutaten und Schritte durch den KI-Entwurf ersetzen?')) return;
     button.disabled=true;
     message.textContent='Remy erstellt den Rezeptentwurf …';
     try {
       const catalog=keys.map(key=>[key,...INGREDIENTS[key].slice(0,2)].join('|')).join('\n');
-      const response=await fetch(new URL('/api/recipe',remyAssistantUrl),{
-        method:'POST',signal:AbortSignal.timeout(25000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-        body:JSON.stringify({wish,catalog}),
-      });
-      if (response.status===404) throw new Error('Der KI-Rezeptdienst muss noch auf Cloudflare aktualisiert werden.');
-      const data=await response.json();
-      if (!response.ok) throw new Error(data.error || 'Der KI-Entwurf konnte nicht erstellt werden.');
+      const data=await askRemy('recipe',{wish,catalog});
       if (!form.isConnected) return;
       const draft=data.recipe;
       form.elements.title.value=String(draft.title ?? '').slice(0,100);

@@ -151,7 +151,62 @@ function shopping() {
     return {id,name,unit,group,required,fromStock,qty:Math.max(0,required-fromStock)};
   }).filter(item => item.qty > 1e-8);
 }
-function renderShop(){const items=shopping();$('#shopping-count').textContent=`${items.length} Zutaten für ${meals().length} Gerichte`;$('#copy-list').disabled=!items.length;if(!items.length){if(meals().length){$('#shopping-list').innerHTML='<div class="empty"><h2>Für diese Woche ist kein Einkauf nötig.</h2><p>Die Vorräte decken deinen Bedarf, oder es stehen nur Reste im Plan.</p><button class="cook-secondary" data-stock-open="true">Vorräte ansehen</button></div>';return}$('#shopping-list').innerHTML='<div class="empty"><h2>Dein Einkauf beginnt mit Appetit.</h2><p>Plane dein erstes Gericht. Die Zutaten landen dann automatisch hier.</p><button class="primary" data-view="discover">Gerichte entdecken</button></div>';return}const groups=[...new Set(items.map(x=>x.group))];$('#shopping-list').innerHTML=groups.map(g=>`<div class="shopping-group"><h3>${g}</h3>${items.filter(x=>x.group===g).map(x=>`<label class="shopping-item"><input type="checkbox" data-check="${x.id}" ${state.checked[state.week+'|'+x.id]?'checked':''}><span>${x.name}</span><b>${fmt(x.qty)} ${x.unit}${x.fromStock ? `<small class="stock-note">${fmt(x.fromStock)} ${x.unit} vorrätig</small>` : ''}</b></label>`).join('')}</div>`).join('')}
+
+// Example retail sizes in the recipe units. For drained ingredients these are
+// the usable contents, rather than the total weight with packing liquid.
+const shoppingPackSizes = {
+  quinoa:[250,500], chickpeas:[240], spinach:[125,200], feta:[150,200], oil:[250,500],
+  salt:[500], pepper:[50], pasta:[500], passata:[500,700], parmesan:[100,200],
+  rice:[500,1000], yogurt:[150,500], curry:[50], lentil:[500], coconut:[200,400],
+  tortilla:[6,8], beans:[240,255], corn:[140,285], tofu:[200,400], soy:[150,250],
+  sesame:[100], noodles:[200,250], egg:[6,10], skyrLF:[400,500], yogurtLF:[150,500],
+  oatsGF:[450,500], walnuts:[200], peanut:[250,350], hummus:[200], bread:[500],
+  cottage:[200], whiteBeans:[240], blackBeans:[240], tahini:[250,300], turkey:[400,500],
+  cinnamon:[40], cocoa:[125], peas:[450,750], couscous:[500], tuna:[130,150],
+  mozzarella:[125], cheddar:[150,200], chips:[125,200], darkChoc:[100], sugar:[1000],
+  dates:[200,250], popcorn:[500], flour:[1000], bakingPowder:[15,75], biscuits:[200],
+  sweetPaprika:[50], olives:[150], bellPeppers:[190], miso:[200], gochujang:[200,500],
+  cumin:[40], thyme:[15], mustard:[200], honey:[250,500], maple:[250], chia:[200,250],
+  groundBeef:[400,500], groundPork:[400,500], groundMixed:[400,500],
+};
+const drainedShoppingItems = new Set(['chickpeas','beans','corn','whiteBeans','blackBeans','tuna','olives','bellPeppers']);
+
+function shoppingPurchaseSuggestion({id,qty,unit}) {
+  const sizes = shoppingPackSizes[id];
+  if (!sizes) {
+    const wholePieces = Math.ceil(qty - 1e-8);
+    return ['Stück','Stk.'].includes(unit) && wholePieces - qty > 1e-8 ? `${wholePieces} Stück kaufen` : '';
+  }
+  const [pack] = sizes.map(size => {
+    const count = Math.ceil((qty - 1e-8) / size);
+    return {size,count,total:count * size};
+  }).sort((a,b) => a.total - b.total || a.count - b.count);
+  return `z. B. ${pack.count} × ${fmt(pack.size)} ${unit}${drainedShoppingItems.has(id) ? ' Abtropfgewicht' : ''}`;
+}
+function renderShop() {
+  const items = shopping();
+  const mealCount = meals().length;
+  const list = $('#shopping-list');
+  $('#shopping-count').textContent = `${items.length} Zutaten für ${mealCount} Gerichte`;
+  $('#copy-list').disabled = !items.length;
+  if (!items.length) {
+    list.innerHTML = mealCount
+      ? '<div class="empty"><h2>Für diese Woche ist kein Einkauf nötig.</h2><p>Die Vorräte decken deinen Bedarf, oder es stehen nur Reste im Plan.</p><button class="cook-secondary" data-stock-open="true">Vorräte ansehen</button></div>'
+      : '<div class="empty"><h2>Dein Einkauf beginnt mit Appetit.</h2><p>Plane dein erstes Gericht. Die Zutaten landen dann automatisch hier.</p><button class="primary" data-view="discover">Gerichte entdecken</button></div>';
+    return;
+  }
+  const groups = [...new Set(items.map(item => item.group))];
+  list.innerHTML = groups.map(group => {
+    const rows = items.filter(item => item.group === group).map(item => {
+      const pack = shoppingPurchaseSuggestion(item);
+      const checked = state.checked[state.week+'|'+item.id] ? 'checked' : '';
+      return `<label class="shopping-item"><input type="checkbox" data-check="${item.id}" ${checked}>
+        <span>${item.name}${pack ? `<small class="shopping-pack">${pack}</small>` : ''}</span>
+        <b>${fmt(item.qty)} ${item.unit}${item.fromStock ? `<small class="stock-note">${fmt(item.fromStock)} ${item.unit} vorrätig</small>` : ''}</b></label>`;
+    });
+    return `<div class="shopping-group"><h3>${group}</h3>${rows.join('')}</div>`;
+  }).join('');
+}
 function render(){renderCard();renderMini();plannerFilterSummary();if(view==='week')renderWeek();if(view==='shop')renderShop();if(view==='cook')renderCook();if(view==='balance')renderDailyBalance();$('#people-label').textContent=`${state.people} ${state.people===1?'Person':'Personen'}`;$$('[data-filter]').forEach(b=>b.classList.toggle('selected',b.dataset.filter===state.filter));}
 function setView(nextView) {
   const pages = {
@@ -258,7 +313,22 @@ $('#skip').onclick=()=>swipe(false);$('#like').onclick=()=>swipe(true);$('#detai
 $('#week-date').onchange=e=>{if(!validDate(e.target.value))return;const d=new Date(e.target.value+'T12:00:00');d.setDate(d.getDate()-(d.getDay()+6)%7);state.week=iso(d);pendingDay=null;save();render()};
 $('.close-modal').onclick=()=>$('#modal').close();$('#modal').addEventListener('click',e=>{if(e.target===$('#modal')){const rect=$('#modal').getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)$('#modal').close()}});
 $('#people-open').onclick=()=>{openModal(`<h2>Wie viele essen mit?</h2><p class="muted">Diese Personenzahl gilt für neue Gerichte. Bereits geplante Portionen kannst du direkt im Wochenplan ändern.</p><label class="field">Personen<input id="people-input" type="number" min="1" max="12" value="${state.people}"></label><button class="primary full-width" id="save-people">Übernehmen</button>`);$('#save-people').onclick=()=>{let n=Number($('#people-input').value);if(!Number.isInteger(n)||n<1||n>12){toast('Bitte 1 bis 12 Personen eingeben.');return}state.people=n;save();render();$('#modal').close()}};
-$('#copy-list').onclick=async()=>{const text='Remy – Einkaufsliste\nWoche ab '+state.week+'\n\n'+shopping().map(x=>(state.checked[state.week+'|'+x.id]?'☑':'☐')+' '+fmt(x.qty)+' '+x.unit+' '+x.name).join('\n');try{await navigator.clipboard.writeText(text);toast('Einkaufsliste kopiert.')}catch{openModal('<h2>Deine Einkaufsliste</h2><p class="muted">Markiere die Liste zum Kopieren.</p><textarea id="copy-fallback" style="width:100%;min-height:280px;font:14px monospace"></textarea>');$('#copy-fallback').value=text;$('#copy-fallback').select()}};
+$('#copy-list').onclick=async()=>{
+  const rows = shopping().map(item => {
+    const checked = state.checked[state.week+'|'+item.id] ? '☑' : '☐';
+    const pack = shoppingPurchaseSuggestion(item);
+    return `${checked} ${fmt(item.qty)} ${item.unit} ${item.name}${pack ? ` (${pack})` : ''}`;
+  });
+  const text = 'Remy – Einkaufsliste\nWoche ab '+state.week+'\n\n'+rows.join('\n');
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Einkaufsliste kopiert.');
+  } catch {
+    openModal('<h2>Deine Einkaufsliste</h2><p class="muted">Markiere die Liste zum Kopieren.</p><textarea id="copy-fallback" style="width:100%;min-height:280px;font:14px monospace"></textarea>');
+    $('#copy-fallback').value=text;
+    $('#copy-fallback').select();
+  }
+};
 let swipeStart = null;
 const card = $('#recipe-card');
 

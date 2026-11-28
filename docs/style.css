@@ -304,3 +304,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .recipe-filter-chips:empty { display: none; }
 .recipe-filter-chips .cook-secondary { text-align: left; max-width: 100%; overflow-wrap: anywhere; }
 .recipe-filter-clear { margin: 8px 0 10px; }
+.shopping-item > span { min-width: 0; overflow-wrap: anywhere; }
+.shopping-item > b { flex-shrink: 0; }
+.shopping-pack { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; font-weight: 400; }

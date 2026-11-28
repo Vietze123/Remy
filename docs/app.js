@@ -354,7 +354,7 @@ function openAssign(id, people, onAssigned) {
 }
 function swipe(liked) {
   const recipe = current();
-  if (busy || !recipe) return;
+  if (busy || !recipe) return false;
   const deck = recipeDeck;
   const position = deckPosition;
   const accepted = meal => {
@@ -362,15 +362,18 @@ function swipe(liked) {
     if (recipeDeck === deck) advanceRecipeDeck();
   };
   const meal = liked ? addRecipe(recipe.id, state.people, pendingDay, accepted) : null;
-  if (liked && !meal) return;
+  if (liked && !meal) return false;
   rememberSwipe(deck, position, meal);
   busy = true;
-  $('#recipe-card').classList.add(liked ? 'leaving-right' : 'leaving-left');
+  const activeCard=$('#recipe-card');
+  activeCard.classList.add(liked ? 'leaving-right' : 'leaving-left');
+  activeCard.style.transform='';
   setTimeout(() => {
     if (recipeDeck === deck) advanceRecipeDeck();
     renderCard();
     busy = false;
-  }, 240);
+  }, window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 240);
+  return true;
 }
 function undo() {
   if (busy) return;
@@ -398,7 +401,7 @@ function detail(id,people=state.people,mode="recipe"){detailId=id;detailPeople=p
 function drawDetail(){const r=recipeById(detailId);openModal(`${plannerDetailBack ? '<button class="cook-secondary" data-planner-return="true">Zurück zu den Vorschlägen</button>' : ''}${detailMode === 'surprise' ? '<div class="snack-surprise-heading"><strong>Snack-Überraschung</strong><button class="cook-secondary" data-snack-again="true">Anderer Snack</button></div>' : ''}<div class="eyebrow">${timeLabel(r)} · ${r.kind === 'snack' ? 'Snack' : 'Hauptgericht'}${cuisineTag(r)}</div><h2>${r.title}</h2><div class="routine-actions">${favoriteButton(r.id)}${r.nutrients.every(Number.isFinite) ? eatenButton(r.id) : ''}</div><p class="muted">${r.description}</p><img class="detail-photo" src="${photo(r,800)}" alt="${r.title} – Serviervorschlag"><div class="detail-tools"><strong>Zutaten</strong><button type="button" class="cook-secondary" id="recipe-adapt">Rezept mit KI anpassen</button><div class="portions"><button id="detail-minus" aria-label="Eine Person weniger">−</button><span>${detailPeople} ${detailPeople===1?'Person':'Personen'}</span><button id="detail-plus" aria-label="Eine Person mehr">+</button></div></div>${Object.entries(r.ingredients).map(([id,q])=>`<div class="ingredient"><span>${INGREDIENTS[id][0]}</span><strong>${fmt(q*detailPeople)} ${INGREDIENTS[id][1]}</strong></div>`).join('')}<h3>So wird’s lecker</h3><ol class="steps">${r.steps.map(s=>`<li>${s}</li>`).join('')}</ol><h3>Nährwerte pro Portion</h3><div class="nutrient-row"><b>Nährstoff</b><b>Menge</b><b>Tageswert</b></div>${NUTRIENTS.map(([name,unit,ref],i)=>`<div class="nutrient-row"><span>${name}</span><strong>${r.nutrients[i] === null ? '–' : fmt(r.nutrients[i])+' '+unit}</strong><span>${r.nutrients[i] !== null && nutrientPercent(i,r.nutrients[i]) !== null ? nutrientPercent(i,r.nutrients[i]) + ' %' : '–'}</span></div>`).join('')}<p class="detail-source">Geschätzte Nährwerte, abhängig von Produkt und Zubereitung. Portionsänderungen skalieren die Zutaten; die Werte pro Portion bleiben gleich. Referenzmenge für einen durchschnittlichen Erwachsenen: 8.400 kJ / 2.000 kcal. Die Prozente beziehen sich auf deine eigenen Tageswerte, sofern eingestellt, sonst auf die EU-Referenz. Für Ballaststoffe ist hier keine EU-Referenz hinterlegt. Vitamine und Mineralstoffe sind mangels verlässlicher Rezeptdaten nicht ausgewiesen.<br><a href="https://eur-lex.europa.eu/eli/reg/2011/1169/2018-01-01/eng" target="_blank" rel="noopener">Quelle: EU-Verordnung 1169/2011, Anhang XIII</a> · Foto: ${r.sharedPhoto ? "KI-Beispielfoto der Rezeptgruppe" : r.asset ? 'KI-Serviervorschlag' : 'illustrativer Serviervorschlag (Unsplash)'}.</p>${!state.ownRecipes[r.id] ? `<div><button type="button" id="detail-visibility" class="cook-secondary">${hiddenRecipeIds().includes(r.id) ? 'Wieder einblenden' : 'Rezept ausblenden'}</button></div>` : ''}<button id="detail-add" class="primary full-width">Für ${detailPeople} ${detailPeople===1?'Person':'Personen'} einplanen</button>`);const visibility=$('#detail-visibility');if(visibility)visibility.onclick=()=>{const hidden=!hiddenRecipeIds().includes(r.id);setRecipeHidden(r.id,hidden);$('#modal').close();toast(hidden?'Rezept ausgeblendet. Unter „Meine Küche“ kannst du es wieder einblenden.':'Rezept wieder eingeblendet.');};$('#recipe-adapt').onclick=()=>openRecipeAdaptation(r,detailPeople,detailMode);$('#detail-minus').onclick=()=>{detailPeople=Math.max(1,detailPeople-1);drawDetail()};$('#detail-plus').onclick=()=>{detailPeople=Math.min(12,detailPeople+1);drawDetail()};$('#detail-add').onclick=()=>{const m=addRecipe(r.id,detailPeople,detailMode === 'discovery' ? pendingDay : null);if(m){$('#modal').close();render()}}}
 document.addEventListener('click',e=>{const b=e.target.closest('button, a[data-view]');if(!b)return;if(b.dataset.cookMeal){selectCookMeal(b.dataset.cookMeal);setView('cook');return}if(b.dataset.view){e.preventDefault();setView(b.dataset.view);return}if(b.dataset.filter){state.filter=b.dataset.filter;resetRecipeDeck();save();render();return}if(b.dataset.detail){const m=meals().find(x=>x.key===b.dataset.meal);detail(b.dataset.detail,m?.people||state.people);return}if(b.dataset.addDay!==undefined){pendingDay=Number(b.dataset.addDay);setView('discover');toast(`Dein nächster Swipe plant für ${days[pendingDay]}.`);return}if(b.dataset.adjust){const m=meals().find(x=>x.key===b.dataset.adjust);if(m){const next=Math.max(1,Math.min(12,m.people+Number(b.dataset.delta)));if(!allowedPortions(m,next)){toast('Die für Reste reservierten Portionen müssen zum Kochplan passen.');return}if(next>m.people&&!isLeftover(m))uncheckIncreasedIngredients(recipeById(m.id));m.people=next;save();render()}return}if(b.dataset.remove){if(!canRemoveMeal(state.week,b.dataset.remove))return;clearCookProgress(b.dataset.remove);state.plans[state.week]=meals().filter(m=>m.key!==b.dataset.remove);save();render();toast('Gericht aus dem Plan entfernt.')}});
 document.addEventListener('change',e=>{if(e.target.dataset.move){const m=meals().find(x=>x.key===e.target.dataset.move);const day=Number(e.target.value);if(!m||!Number.isInteger(day)||day<0||day>=days.length)return;if(!allowedMealDay(m,day)){toast('Reste müssen nach dem Kochtag liegen.');render();return}m.day=day;save();render()}if(e.target.dataset.check){state.checked[state.week+'|'+e.target.dataset.check]=e.target.checked;save();renderShop();const replacement=$(`[data-check="${e.target.dataset.check}"]`);if(replacement && !replacement.closest('details:not([open])'))replacement.focus();else $('#shopping-done summary')?.focus()}});
-$('#skip').onclick=()=>swipe(false);$('#like').onclick=()=>swipe(true);$('#detail').onclick=()=>{if(current())detail(current().id,state.people,'discovery')};$('#undo').onclick=undo;
+$('#skip').onclick=()=>swipe(false);$('#like').onclick=()=>swipe(true);$('#detail').onclick=()=>{if(!busy&&current())detail(current().id,state.people,'discovery')};$('#undo').onclick=undo;
 $('#week-date').onchange=e=>{if(!validDate(e.target.value))return;const d=new Date(e.target.value+'T12:00:00');d.setDate(d.getDate()-(d.getDay()+6)%7);state.week=iso(d);pendingDay=null;save();render()};
 $('.close-modal').onclick=()=>$('#modal').close();$('#modal').addEventListener('click',e=>{if(e.target===$('#modal')){const rect=$('#modal').getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)$('#modal').close()}});
 $('#people-open').onclick=()=>{openModal(`<h2>Wie viele essen mit?</h2><p class="muted">Diese Personenzahl gilt für neue Gerichte. Bereits geplante Portionen kannst du direkt im Wochenplan ändern.</p><label class="field">Personen<input id="people-input" type="number" min="1" max="12" value="${state.people}"></label><button class="primary full-width" id="save-people">Übernehmen</button>`);$('#save-people').onclick=()=>{let n=Number($('#people-input').value);if(!Number.isInteger(n)||n<1||n>12){toast('Bitte 1 bis 12 Personen eingeben.');return}state.people=n;save();render();$('#modal').close()}};
@@ -421,42 +424,94 @@ $('#copy-list').onclick=async()=>{
 let swipeStart = null;
 const card = $('#recipe-card');
 
-function clearSwipeGesture() {
-  swipeStart = null;
-  card.style.transform = '';
-  const stamp = card.querySelector('.swipe-stamp');
-  if (stamp) stamp.style.opacity = 0;
+function swipeDistance(width) {
+  return Math.max(58,Math.min(105,width*.27));
 }
 
-card.addEventListener('pointerdown', event => {
-  if (swipeStart || busy || event.isPrimary === false || event.target.closest('button') ||
-    (event.pointerType === 'mouse' && event.button !== 0)) return;
-  swipeStart = {x:event.clientX,y:event.clientY,id:event.pointerId};
+function swipeDirection(gesture,x,now) {
+  const dx=x-gesture.x;
+  if (gesture.axis!=='horizontal') return null;
+  const speed=(x-gesture.sampleX)/Math.max(1,now-gesture.sampleTime);
+  const farEnough=Math.abs(dx)>=gesture.threshold;
+  const fastEnough=Math.abs(dx)>=38 && now-gesture.sampleTime<=120 &&
+    Math.abs(speed)>=.55 && Math.sign(speed)===Math.sign(dx);
+  return farEnough || fastEnough ? dx>0 : null;
+}
+
+function clearSwipeGesture(keepTransform=false) {
+  swipeStart=null;
+  card.classList.remove('swipe-dragging');
+  if(!keepTransform) card.style.transform='';
+  const stamp=card.querySelector('.swipe-stamp');
+  if(stamp) stamp.style.opacity=0;
+}
+
+card.addEventListener('pointerdown',event=>{
+  if(swipeStart || busy || view!=='discover' || $('#modal').open || !current() || event.isPrimary===false ||
+      event.target.closest('button, a, input, textarea, select') ||
+      (event.pointerType==='mouse' && event.button!==0)) return;
+  swipeStart={
+    x:event.clientX,y:event.clientY,id:event.pointerId,axis:null,
+    threshold:swipeDistance(card.getBoundingClientRect().width),
+    sampleX:event.clientX,sampleTime:event.timeStamp,
+  };
 });
-card.addEventListener('pointermove', event => {
-  if (swipeStart?.id !== event.pointerId) return;
-  const dx = event.clientX - swipeStart.x;
-  const dy = event.clientY - swipeStart.y;
-  if (Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx)) { clearSwipeGesture(); return; }
-  if (Math.abs(dx) <= 12 || Math.abs(dx) <= Math.abs(dy)) return;
-  card.style.transform = `translateX(${dx*.65}px) rotate(${dx/25}deg)`;
-  const stamp = card.querySelector('.swipe-stamp');
-  if (!stamp) return;
-  stamp.textContent = dx > 0 ? 'AB IN DEN PLAN' : 'WEITER';
-  stamp.style.opacity = Math.min(1,Math.abs(dx)/110);
-  stamp.style.color = dx > 0 ? '#f5d8e9' : '#e6e6ff';
+
+window.addEventListener('pointermove',event=>{
+  const gesture=swipeStart;
+  if(gesture?.id!==event.pointerId) return;
+  if(view!=='discover' || $('#modal').open) {clearSwipeGesture();return;}
+  const dx=event.clientX-gesture.x;
+  const dy=event.clientY-gesture.y;
+  if(!gesture.axis) {
+    if(Math.abs(dy)>=10 && Math.abs(dy)>Math.abs(dx)*1.15) {clearSwipeGesture();return;}
+    if(Math.abs(dx)<10 || Math.abs(dx)<Math.abs(dy)*1.25) return;
+    gesture.axis='horizontal';
+    card.classList.add('swipe-dragging');
+    card.setPointerCapture?.(event.pointerId);
+  }
+  if(event.timeStamp-gesture.sampleTime>75) {
+    gesture.sampleX=gesture.lastX ?? gesture.x;
+    gesture.sampleTime=gesture.lastTime ?? event.timeStamp;
+  }
+  gesture.lastX=event.clientX;
+  gesture.lastTime=event.timeStamp;
+  card.style.transform=`translateX(${dx*.78}px) rotate(${Math.max(-13,Math.min(13,dx/21))}deg)`;
+  const stamp=card.querySelector('.swipe-stamp');
+  if(!stamp) return;
+  const ratio=Math.min(1,Math.abs(dx)/gesture.threshold);
+  stamp.textContent=dx>0?'Einplanen':'Weiter';
+  stamp.dataset.ready=String(ratio===1);
+  stamp.dataset.direction=dx>0?'right':'left';
+  stamp.style.opacity=ratio;
 });
-window.addEventListener('pointerup',event => {
-  if (swipeStart?.id !== event.pointerId) return;
-  const dx = event.clientX-swipeStart.x;
-  const dy = event.clientY-swipeStart.y;
-  clearSwipeGesture();
-  if (view === 'discover' && !$('#modal').open && Math.abs(dx)>85 && Math.abs(dx)>Math.abs(dy)*1.2) swipe(dx>0);
+
+window.addEventListener('pointerup',event=>{
+  const gesture=swipeStart;
+  if(gesture?.id!==event.pointerId) return;
+  const direction=swipeDirection(gesture,event.clientX,event.timeStamp);
+  const commit=direction!==null && view==='discover' && !$('#modal').open;
+  clearSwipeGesture(commit);
+  if(commit && !swipe(direction)) card.style.transform='';
 });
-window.addEventListener('pointercancel',event => {
-  if (swipeStart?.id === event.pointerId) clearSwipeGesture();
+window.addEventListener('pointercancel',event=>{
+  if(swipeStart?.id===event.pointerId) clearSwipeGesture();
 });
-document.addEventListener('keydown',e=>{if($('#modal').open||view!=='discover'||['INPUT','SELECT','TEXTAREA','BUTTON'].includes(document.activeElement.tagName))return;if(e.key==='ArrowRight'){e.preventDefault();swipe(true)}if(e.key==='ArrowLeft'){e.preventDefault();swipe(false)}});
+card.addEventListener('lostpointercapture',event=>{
+  if(event.target===card && swipeStart?.id===event.pointerId) clearSwipeGesture();
+});
+window.addEventListener('blur',()=>{if(swipeStart)clearSwipeGesture();});
+document.addEventListener('keydown',event=>{
+  if(event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented ||
+      $('#modal').open || view!=='discover') return;
+  const focused=document.activeElement;
+  if(focused?.closest('input, select, textarea, button, a, [contenteditable="true"]') &&
+      !focused.closest('.swipe-controls')) return;
+  if(event.key==='ArrowRight'||event.key==='ArrowLeft') {
+    event.preventDefault();
+    swipe(event.key==='ArrowRight');
+  }
+});
 // Cooking progress belongs to the planned meal, even if its day or portions change.
 const cooking = storedRecord(state.cooking);
 state.cooking = cooking;

@@ -358,3 +358,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .cuisine-tag { display:inline-block; max-width:100%; padding:3px 8px; margin-inline-start:5px; border:1px solid var(--line); border-radius:999px; background:var(--paper); color:var(--dusk); font-size:.75rem; font-weight:650; letter-spacing:normal; text-transform:none; }
 .recipe-meta { flex-wrap:wrap; column-gap:5px; row-gap:3px; }
+
+.recipe-card.swipe-dragging { transition:none; cursor:grabbing; }
+.recipe-card .swipe-stamp {
+  top:16px; left:16px; padding:6px 12px; border:1px solid transparent;
+  color:#fff; background:#332954e8; font-size:clamp(14px,4vw,21px);
+  transform:none; pointer-events:none; box-shadow:0 3px 12px #20142f44;
+}
+.recipe-card .swipe-stamp[data-direction="right"] { background:#963050ed; }
+.recipe-card .swipe-stamp[data-ready="true"] { border-color:#fff; }
+@media(prefers-reduced-motion:reduce) {
+  .recipe-card.swipe-dragging { transform:none!important; }
+}

@@ -114,6 +114,31 @@ function shuffledRecipes(list, previousId) {
     const j = 1 + Math.floor(Math.random() * (shuffled.length - 1));
     [shuffled[0], shuffled[j]] = [shuffled[j], shuffled[0]];
   }
+  // Avoid clustering dishes that use the same preparation or seasonal filling.
+  const style = recipe => recipe?.asset?.match(/^remy-family-(.+)\.webp$/)?.[1];
+  const filling = recipe => recipe?.id.match(/^remy-season-\d+-\d+|^remy-new-snack-\d+/)?.[0];
+  const lastStyles = [style(recipeById(previousId))];
+  const lastFillings = [filling(recipeById(previousId))];
+  for (let i=0;i<shuffled.length;i++) {
+    const inWindow = candidate => candidate !== undefined && candidate.id !== previousId &&
+      (!style(candidate) || !lastStyles.includes(style(candidate))) &&
+      (!filling(candidate) || !lastFillings.includes(filling(candidate)));
+    // Keep the initial shuffle whenever it already offers a different kind of dish.
+    if (!inWindow(shuffled[i])) {
+      const stop = Math.min(i+25,shuffled.length);
+      for (let next=i+1;next<stop;next++) {
+        if (inWindow(shuffled[next])) {
+          [shuffled[i],shuffled[next]]=[shuffled[next],shuffled[i]];
+          break;
+        }
+      }
+    }
+    lastStyles.push(style(shuffled[i]));
+    lastFillings.push(filling(shuffled[i]));
+    if (lastStyles.length>2) lastStyles.shift();
+    if (lastFillings.length>7) lastFillings.shift();
+    previousId=shuffled[i].id;
+  }
   return shuffled;
 }
 

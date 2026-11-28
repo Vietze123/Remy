@@ -203,6 +203,49 @@ function dailyManualIntake(date) {
   return NUTRIENTS.map((_,i) => Number.isFinite(entry.values[i]) && entry.values[i] >= 0 ? entry.values[i] : 0);
 }
 
+let balanceHistoryWeek;
+
+function balanceHistoryMarkup(today) {
+  const currentWeek = weekOfDate(today).week;
+  const savedDates = Object.keys(state.eaten).filter(date => validDate(date) && date <= today && eatenEntries(date).length);
+  const earliestWeek = weekOfDate([today,...savedDates].sort()[0]).week;
+  const week = balanceHistoryWeek >= earliestWeek && balanceHistoryWeek <= currentWeek ? balanceHistoryWeek : currentWeek;
+  const label = (date,options) => new Date(date+'T12:00:00').toLocaleDateString('de-DE',options);
+  const rangeOptions = {day:'numeric',month:'numeric',year:'numeric'};
+  const dailyRows = Array.from({length:7},(_,day) => {
+    const date = dateInWeek(week,day);
+    const entries = eatenEntries(date);
+    const manual = dailyManualIntake(date);
+    const weekday = label(date,{weekday:'long',day:'numeric',month:'numeric'});
+    const hasManual = manual?.some(value => value > 0);
+    if (date > today || (!entries.length && !hasManual)) {
+      return `<li class="planner-result"><strong>${weekday}</strong><p class="muted">${date > today ? 'Bevorstehend' : 'Keine Einträge'}</p></li>`;
+    }
+    const totals = eatenTotals(date);
+    const values = NUTRIENTS.map(([name,unit],i) => {
+      const hasValue = entries.some(entry => (entry.kind === 'manual' ? entry.nutrients : nutritionItem(entry.id).nutrients)[i] != null)
+        || manual?.[i] > 0;
+      return [name,hasValue ? fmt(totals[i]+(manual?.[i] ?? 0))+' '+unit : '—'];
+    });
+    return `<li class="planner-result"><details ${date === today ? 'open' : ''}>
+      <summary><strong>${weekday}</strong> · ${values.slice(0,4).map(([name,value])=>name+' '+value).join(' · ')}</summary>
+      <ul class="balance-nutrients">${values.map(([name,value])=>`<li class="balance-nutrient"><span>${name}</span><strong>${value}</strong></li>`).join('')}</ul>
+      <ul>${entries.map(entry=>`<li>${entry.kind === 'manual' ? manualEntryTitle(entry) :
+        nutritionItem(entry.id).title+' · '+fmt(entry.portions)+' Port.'}</li>`).join('')}
+        ${hasManual ? '<li>Zusätzliche manuelle Tageswerte</li>' : ''}</ul>
+    </details></li>`;
+  });
+  return `<section class="balance-panel" aria-labelledby="balance-history-title">
+    <h2 id="balance-history-title" tabindex="-1">Wochenhistorie</h2>
+    <p class="muted">${label(week,rangeOptions)} bis ${label(dateInWeek(week,6),rangeOptions)}</p>
+    <div class="planner-actions">
+      <button type="button" class="cook-secondary" id="balance-prev-week" data-week="${dateInWeek(week,-7)}" ${week === earliestWeek ? 'disabled' : ''}>Vorherige Woche</button>
+      <button type="button" class="cook-secondary" id="balance-next-week" data-week="${dateInWeek(week,7)}" ${week === currentWeek ? 'disabled' : ''}>Nächste Woche</button>
+    </div>
+    <ul class="balance-log">${dailyRows.join('')}</ul>
+  </section>`;
+}
+
 function renderDailyBalance() {
   const now = new Date();
   const date = iso(now);
@@ -242,7 +285,15 @@ function renderDailyBalance() {
       }).join('')}</ul>` : '<p>Heute ist noch kein Gericht oder Lebensmittel eingetragen. Tippe in einem Rezept, im Kochmodus oder bei einem Fitness-Vorschlag auf „Gegessen“.</p>'}
       ${hasManual ? `<p class="muted">Zusätzlich manuell erfasst: ${manual.flatMap((value,i) => value > 0 ? [`${NUTRIENTS[i][0]} ${fmt(value)} ${NUTRIENTS[i][1]}`] : []).join(' · ')}</p>` : ''}
       <div class="planner-actions"><button class="primary" data-view="discover">Rezepte entdecken</button><button class="cook-secondary" id="balance-fitness">Tagesziele &amp; Fitness</button></div>
-    </section>`;
+    </section>
+    ${balanceHistoryMarkup(date)}`;
+  for (const id of ['#balance-prev-week','#balance-next-week']) {
+    $(id).onclick = event => {
+      balanceHistoryWeek = event.currentTarget.dataset.week;
+      renderDailyBalance();
+      ($(id).disabled ? $('#balance-history-title') : $(id)).focus();
+    };
+  }
   $('#balance-fitness').onclick = () => openFitness('consumed');
   $('#balance-manual').onclick = openManualEatenEntry;
 }

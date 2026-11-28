@@ -362,6 +362,7 @@ function openPantry() {
   const have = new Set(state.pantry);
   const names = Object.entries(INGREDIENTS).sort((a,b) => a[1][0].localeCompare(b[1][0],'de'));
   openModal(`<h2>Was hast du daheim?</h2><p class="muted">Markiere Zutaten für die Rezeptvorschläge. Eingetragene Mengen zieht Remy von der Einkaufsliste ab und prüft sie für die Snack-Überraschung.</p>
+    <button type="button" class="cook-secondary" id="pantry-photo">Kühlschrankfoto auswerten</button>
     <label class="field">Zutaten suchen<input id="pantry-search" type="search" placeholder="z. B. Tomaten"></label>
     <div class="pantry-list" id="pantry-options">${names.map(([id,[label,unit]]) =>
       `<div class="pantry-row"><label><input type="checkbox" value="${id}" ${have.has(id) ? 'checked' : ''}>${label}</label>
@@ -369,6 +370,7 @@ function openPantry() {
     <label class="pref-choice"><input id="pantry-basics" type="checkbox" ${state.includeBasics ? 'checked' : ''}>Öl, Salz und Pfeffer als vorhanden zählen</label>
     <div class="planner-actions"><button class="cook-secondary" id="pantry-clear">Auswahl leeren</button><button class="primary" id="pantry-find">Rezepte finden</button></div>
     <div id="pantry-results" class="planner-results" aria-live="polite"></div>`);
+  $('#pantry-photo').onclick = openPantryPhoto;
   const list = $('#pantry-options');
   const normalize = value => value.toLocaleLowerCase('de').normalize('NFD').replace(/\p{Diacritic}/gu,'');
   $('#pantry-search').oninput = event => {

@@ -64,9 +64,9 @@ function openOwnRecipes() {
   }
 }
 
-function editOwnRecipe(id) {
-  const recipe=state.ownRecipes[id];
-  openModal(`<h2>${recipe?'Rezept bearbeiten':'Eigenes Rezept hinzufügen'}</h2>
+function editOwnRecipe(id,template) {
+  const recipe=state.ownRecipes[id] ?? template;
+  openModal(`<h2>${id?'Rezept bearbeiten':'Eigenes Rezept hinzufügen'}</h2>
     <form id="own-form" autocomplete="off">
       <details>
         <summary>Rezeptentwurf mit KI</summary>
@@ -113,7 +113,7 @@ function editOwnRecipe(id) {
   form.elements.title.value=recipe?.title ?? '';
   form.elements.time.value=recipe?.time ?? '';
   form.elements.steps.value=recipe?.steps.join('\n') ?? '';
-  for (const [key,qty] of recipe?.ingredients ?? [[null,null]]) ingredientRow(key,qty);
+  for (const [key,qty,name] of recipe?.ingredients ?? [[null,null]]) ingredientRow(key,qty,name);
   ownNutrition(recipe?.nutrients).forEach((value,i)=>{form.elements['nutrient-'+i].value=value ?? '';});
   const nutritionMessage=$('#own-nutrition-message');
   let estimatedIngredients;

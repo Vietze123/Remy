@@ -158,7 +158,7 @@ for (const [region,cuisine,families,seasoning,combinations] of worldMenus) {
 
 const worldSnacks = [
   ['skyr','Skyrcreme',7,'sweet','Island','food-skyr-bowl.webp',{skyrLF:170},
-    'Skyr glatt rühren. Obst gegebenenfalls waschen und klein schneiden. Mit den übrigen Zutaten anrichten.',[
+    'Den Skyr glatt rühren. Die Zutaten für das Topping vorbereiten, größere Stücke klein schneiden und auf dem Skyr verteilen.',[
     ['mit Erdbeeren und Chia',{strawberry:105,chia:9}],
     ['mit Apfel, Datteln und Zimt',{apple:90,dates:20,cinnamon:1}],
     ['mit Kakao und Walnüssen',{cocoa:6,walnuts:15,maple:7}],
@@ -262,7 +262,7 @@ const worldSnacks = [
     ['mit Miso und Ingwer',{miso:7,ginger:4}],
   ]],
   ['pops','Gewürzpopcorn',10,'savory','USA','remy-snack-paprika-popcorn.webp',{popcorn:32,oil:6},
-    'Öl in einem Topf erhitzen, Mais zugeben und den Deckel schließen. Topf gelegentlich rütteln. Vom Herd nehmen, sobald mehrere Sekunden zwischen den Ploppgeräuschen liegen. Mit den übrigen Zutaten mischen.',[
+    'Öl in einem Topf erhitzen und den Mais hineingeben. Den Deckel schließen und den Topf gelegentlich rütteln. Sobald die Körner nur noch vereinzelt aufpoppen, den Topf vom Herd nehmen und das Popcorn würzen.',[
     ['mit Curry und Salz',{curry:2,salt:.35}],
     ['mit Kreuzkümmel und Paprika',{cumin:1,sweetPaprika:2}],
     ['mit Sesam und Paprika',{sesame:7,sweetPaprika:2}],

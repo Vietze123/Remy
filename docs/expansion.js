@@ -84,13 +84,54 @@ function addExpansionRecipe({id,title,time,kind,steps,asset,sharedPhoto=false,cu
     description:'',steps:steps.map(([instruction]) => instruction),asset,sharedPhoto,cuisine,flavor});
 }
 
-const ingredientNames = quantities => Object.keys(quantities).map(id => INGREDIENTS[id][0]).join(', ');
+const stepNames = {
+  chickpeas:'Kichererbsen', beans:'Kidneybohnen', whiteBeans:'weiße Bohnen', blackBeans:'schwarze Bohnen',
+  corn:'Mais', peas:'TK-Erbsen', pumpkin:'Hokkaidokürbis', olives:'schwarze Oliven',
+  bellPeppers:'geröstete Paprika', tuna:'Thunfisch', dates:'Datteln',
+  pepper:'schwarzer Pfeffer', sweetPaprika:'edelsüßes Paprikapulver', cumin:'gemahlener Kreuzkümmel',
+  thyme:'getrockneter Thymian', miso:'Reis-Miso', gochujang:'Gochujang',
+  passata:'passierte Tomaten', pasta:'Vollkornnudeln', couscous:'Couscous',
+};
+const stepName = id => stepNames[id] ?? INGREDIENTS[id][0];
+const firstUpper = value => value.charAt(0).toUpperCase()+value.slice(1);
+const stepList = items => items.length<2 ? items[0]??'' : items.slice(0,-1).join(', ')+' und '+items.at(-1);
+const ingredientNames = quantities => stepList(Object.keys(quantities).map(stepName));
 const removeIngredients = (quantities, removed) => Object.fromEntries(Object.entries(quantities).filter(([id]) => !removed.includes(id)));
 const keyOf = (quantities, choices) => Object.keys(quantities).find(key => choices.includes(key));
 const spiceNames = ['garlic','ginger','curry','sweetPaprika','pepper','salt'];
 const finishNames = ['lemon','basil','feta','mozzarella','cheddar','yogurt','yogurtLF','cottage','avocado','tahini','sesame','soy','tuna'];
 const freshProtein = ['chicken','turkey','salmon','cod'];
 const meatCuts = Object.create(null);
+const cannedSides=['chickpeas','beans','whiteBeans','blackBeans','corn'];
+
+function prepVegetables(ingredients,{precookLentils=false}={}) {
+  const vegetables=Object.keys(ingredients).filter(id=>INGREDIENTS[id][2]==='Obst & Gemüse');
+  const canned=Object.keys(ingredients).filter(id=>cannedSides.includes(id));
+  const parts=[];
+  if(vegetables.length) parts.push(firstUpper(stepList(vegetables.map(stepName)))+' putzen und klein schneiden.');
+  if(canned.length) parts.push(firstUpper(stepList(canned.map(stepName)))+' abtropfen lassen.');
+  if(ingredients.tofu) parts.push('Den Tofu würfeln.');
+  if(ingredients.peas) parts.push('Die TK-Erbsen nach Packungsangabe garen.');
+  if(ingredients.lentil) parts.push(precookLentils?'Die roten Linsen abspülen und nach Packungsangabe garen.':'Die roten Linsen abspülen.');
+  return parts.join(' ');
+}
+
+function seasoningPrep(ingredients) {
+  return [ingredients.garlic?'Knoblauch fein hacken.':'',ingredients.ginger?'Ingwer fein reiben.':''].filter(Boolean).join(' ');
+}
+
+function finishDirections(ingredients) {
+  const parts=[];
+  const citrus=Object.keys(ingredients).filter(id=>id==='lemon'||id==='lime');
+  const rest=removeIngredients(ingredients,citrus);
+  if(citrus.length) parts.push(firstUpper(stepList(citrus.map(stepName)))+' auspressen und den Saft dazugeben.');
+  if(rest.avocado) {parts.push('Avocado in Stücke schneiden und dazugeben.');delete rest.avocado;}
+  if(rest.tuna) {parts.push('Thunfisch abtropfen lassen und unterheben.');delete rest.tuna;}
+  if(rest.feta) {parts.push('Feta darüberbröseln.');delete rest.feta;}
+  if(rest.mozzarella) {parts.push('Mozzarella in Stücke zupfen und dazugeben.');delete rest.mozzarella;}
+  if(Object.keys(rest).length) parts.push(firstUpper(ingredientNames(rest))+' dazugeben.');
+  return parts.join(' ');
+}
 
 function freshProteinStep(quantities) {
   const key = keyOf(quantities,freshProtein);
@@ -98,32 +139,39 @@ function freshProteinStep(quantities) {
   if (Object.hasOwn(meatCuts,key)) {
     const cut = meatCuts[key];
     const method = cut.ground
-      ? 'Das Hackfleisch krümelig anbraten und dabei größere Stücke mit dem Pfannenwender zerteilen.'
-      : 'Das Fleisch auf einem separaten Brett in dünne Streifen schneiden und in der heißen Pfanne portionsweise anbraten.';
-    return [`Olivenöl erhitzen. ${method} Das Fleisch vollständig durchgaren. An allen Stellen mindestens 70 °C für 2 Minuten erreichen. Hände, Brett und Geräte nach Kontakt mit rohem Fleisch reinigen. Gegartes Fleisch auf einem sauberen Teller beiseitestellen.`, {[key]:quantities[key],oil:5}];
+      ? 'Das Hackfleisch in heißem Olivenöl krümelig braten. Größere Stücke mit dem Pfannenwender zerteilen.'
+      : 'Das Fleisch auf einem separaten Brett in dünne Streifen schneiden und portionsweise in heißem Olivenöl anbraten.';
+    return [method+' Das Fleisch vollständig durchgaren. Es soll an allen Stellen mindestens 2 Minuten lang 70 °C erreichen. Hände, Brett und Geräte nach dem Kontakt mit rohem Fleisch reinigen. Das gegarte Fleisch auf einem sauberen Teller beiseitestellen.', {[key]:quantities[key],oil:5}];
   }
-  const temperature = ['chicken','turkey'].includes(key) ? 75 : 63;
-  const prep = ['chicken','turkey'].includes(key) ? 'Rohes Geflügel separat vorbereiten. Hände und Arbeitsflächen danach reinigen.' : 'Fisch trocken tupfen.';
-  return [`${prep} ${INGREDIENTS[key][0]} in Olivenöl in einer Pfanne braten, bis ${temperature} °C Kerntemperatur erreicht sind. Beiseitestellen.`, {[key]:quantities[key],oil:5}];
+  const poultry = key==='chicken'||key==='turkey';
+  const prep = poultry ? 'Rohes Geflügel separat vorbereiten. Hände und Arbeitsflächen danach reinigen.' : 'Das Fischfilet trocken tupfen.';
+  const temperature = poultry ? 75 : 63;
+  return [`${prep} ${firstUpper(stepName(key))} in einer Pfanne mit Olivenöl braten, bis die Kerntemperatur ${temperature} °C erreicht. Auf einem sauberen Teller beiseitestellen.`, {[key]:quantities[key],oil:5}];
 }
 
 function cookingSteps(family, mix) {
   const grainKey = {pasta:'pasta',rice:'rice',quinoa:'quinoa',noodles:'noodles',couscous:'couscous'}[family];
+  const proteinKey = keyOf(mix,freshProtein);
   const proteinStep = freshProteinStep(mix);
   const extra = Object.fromEntries(Object.entries(mix).filter(([id]) => finishNames.includes(id)));
   const heat = removeIngredients(mix,[...finishNames,...freshProtein,...spiceNames]);
   const spices = Object.fromEntries(Object.entries(mix).filter(([id]) => spiceNames.includes(id)));
   const seasoning = {...spices,oil:8,salt:.55};
-  const oilInstruction = `Olivenöl erhitzen und ${ingredientNames(heat)} dazugeben. ${spices.garlic ? 'Knoblauch vorher fein hacken. ' : ''}${spices.ginger ? 'Ingwer vorher fein reiben. ' : ''}`;
-  const priorProtein = proteinStep ? ['Gebratener Fisch oder Fleisch'] : [];
-  const finishExtra = Object.keys(extra).length;
-  const finish = `${finishExtra ? `${ingredientNames(extra)} dazugeben. ` : ''}Abschmecken und servieren.`;
+  const addProtein=proteinKey ? (['salmon','cod'].includes(proteinKey)?'Das gebratene Fischfilet':'Das gegarte Fleisch') : '';
+  const preparedProtein=addProtein ? [addProtein.slice(4)] : [];
+  const afterCook=finishDirections(extra);
+  const statements=(...parts)=>parts.filter(Boolean).join(' ');
+  const vegetables=prepVegetables(heat,{precookLentils:!['soup','stew'].includes(family)});
+  const spicePrep=seasoningPrep(spices);
+  const season=`Mit Salz würzen.${Object.keys(spices).some(id=>id!=='salt')?' Die übrigen Gewürze einrühren.':''}`;
+  const fry=Object.keys(heat).length?`Olivenöl in einer Pfanne erhitzen. ${firstUpper(ingredientNames(heat))} hineingeben.`:'';
+  const beanCook=heat.greenBeans?'Grüne Bohnen vor dem Weiterverarbeiten vollständig kochen.':'';
   const steps = [];
   if (grainKey) {
-    steps.push([`${INGREDIENTS[grainKey][0]} nach Packungsangabe zubereiten.`, {[grainKey]:80}]);
+    steps.push([`${firstUpper(stepName(grainKey))} nach Packungsangabe garen.`, {[grainKey]:80}]);
     if (proteinStep) steps.push(proteinStep);
-    steps.push([`Gemüse waschen und klein schneiden, Hülsenfrüchte aus der Dose abspülen. ${oilInstruction} Bei mittlerer Hitze 8–10 Minuten garen. Mit Salz${Object.keys(spices).length ? ` und ${ingredientNames(spices)}` : ''} würzen.`, {...heat,...seasoning}]);
-    steps.push([`Die gegarte Basis unter die Pfannenmischung heben.${proteinStep ? ' Gegarten Fisch oder Fleisch wieder dazugeben und kurz erwärmen.' : ''} ${finish}`, extra, [`Gegarte ${INGREDIENTS[grainKey][0]}`, 'Pfannenmischung', ...priorProtein]]);
+    steps.push([statements(vegetables,beanCook,spicePrep,fry,'Bei mittlerer Hitze 8–10 Minuten garen.',season), {...heat,...seasoning}]);
+    steps.push([statements('Die gegarte Basis unter die Pfannenmischung heben.',addProtein && addProtein+' wieder dazugeben und kurz erwärmen.',afterCook,'Abschmecken und servieren.'), extra, ['Gegarte Basis','Pfannenmischung',...preparedProtein]]);
     return steps;
   }
   if (family === 'salad' || family === 'wrap') {
@@ -131,37 +179,54 @@ function cookingSteps(family, mix) {
     const raw = removeIngredients(heat,Object.keys(cook));
     if (proteinStep) steps.push(proteinStep);
     if (Object.keys(cook).length) {
-      const instruction = cook.egg ? 'Eier rund 10 Minuten hart kochen und schälen.' : `${ingredientNames(cook)} klein schneiden, in etwas Öl 8–12 Minuten weich garen und kurz abkühlen lassen.`;
-      steps.push([instruction, cook.egg ? cook : {...cook,oil:4}]);
+      const other = removeIngredients(cook,['egg']);
+      const instruction=statements(cook.egg?'Die Eier etwa 10 Minuten hart kochen und schälen.':'',
+        prepVegetables(other,{precookLentils:true}),
+        Object.keys(removeIngredients(other,['peas','lentil','greenBeans'])).length?'Die übrigen vorbereiteten Zutaten bei mittlerer Hitze 8–12 Minuten garen und etwas abkühlen lassen.':'',
+        !cook.egg?'Die gegarten Zutaten in etwas Olivenöl schwenken.':'');
+      steps.push([instruction,cook.egg?cook:{...cook,oil:4}]);
     }
-    steps.push([`Gemüse waschen und klein schneiden. Vorgegarte Hülsenfrüchte aus der Dose gegebenenfalls abspülen und abtropfen lassen. ${family === 'wrap' ? 'Tortillas kurz in einer trockenen Pfanne erwärmen.' : ''}`, family === 'wrap' ? {...raw,tortilla:2} : raw]);
-    steps.push([`${family === 'wrap' ? 'Tortillas mit den vorbereiteten Zutaten belegen.' : 'Vorbereitete Zutaten in einer Schüssel mischen.'} Mit Olivenöl und Salz abschmecken. ${finishExtra ? `${ingredientNames(extra)} dazugeben. ` : ''}${family === 'wrap' ? 'Seiten einschlagen und aufrollen.' : 'Salat servieren.'}`, {...extra,...seasoning}, ['Vorbereitete Zutaten', ...priorProtein]]);
+    const rawPrep=statements(prepVegetables(raw,{precookLentils:true}),raw.greenBeans?beanCook:'');
+    const wraps=family==='wrap';
+    steps.push([statements(rawPrep,wraps?'Die Tortillas kurz in einer trockenen Pfanne erwärmen.':'')||'Die übrigen Zutaten für den Salat bereitstellen.',wraps?{...raw,tortilla:2}:raw]);
+    steps.push([statements(spicePrep,wraps?'Die Tortillas mit den vorbereiteten Zutaten belegen.':'Die vorbereiteten Zutaten in einer Schüssel mischen.',
+      addProtein&&addProtein+' dazugeben.',afterCook,'Mit Olivenöl und Salz abschmecken.',
+      Object.keys(spices).some(id=>id!=='salt')?'Die übrigen Gewürze dazugeben.':'',wraps?'Die Seiten der Tortillas einschlagen und aufrollen.':'Den Salat servieren.'),
+      {...extra,...seasoning},['Vorbereitete Zutaten',...preparedProtein]]);
     return steps;
   }
   if (family === 'soup' || family === 'stew') {
-    steps.push(['Gemüse waschen und klein würfeln. Rote Linsen oder Hülsenfrüchte aus der Dose gegebenenfalls separat abspülen.', heat]);
+    steps.push([vegetables || 'Die Zutaten für den Topf bereitstellen.',heat]);
     if (proteinStep) steps.push(proteinStep);
-    const water = family === 'soup' ? 350 : 180;
-    steps.push([`Gemüse und Hülsenfrüchte 3 Minuten in Öl anschwitzen, dann ${water} ml Wasser pro Person und Salz zugeben. 20–25 Minuten köcheln lassen, bis das Gemüse und getrocknete rote Linsen weich sind. Grüne Bohnen müssen dabei mindestens 10 Minuten kochen.${Object.keys(spices).length ? ` Mit ${ingredientNames(spices)} würzen.` : ''}`, seasoning, ['Vorbereitete Zutaten', ['Wasser',water,'ml']]]);
-    steps.push([`${proteinStep ? 'Gegarten Fisch oder Fleisch in der Suppe kurz erwärmen. ' : ''}${finish}`, extra, ['Gekochte Basis', ...priorProtein]]);
+    const water=family==='soup'?350:180;
+    steps.push([statements(spicePrep,`Die vorbereiteten Zutaten 3 Minuten in Olivenöl anschwitzen. Dann ${water} ml Wasser pro Person angießen.`,
+      '20–25 Minuten köcheln lassen, bis die Zutaten weich sind.',heat.greenBeans?'Grüne Bohnen müssen dabei mindestens 10 Minuten kochen.':'',season),seasoning,
+      ['Vorbereitete Zutaten',['Wasser',water,'ml']]]);
+    steps.push([statements(addProtein&&addProtein+' im Topf kurz erwärmen.',afterCook,'Abschmecken und servieren.'),extra,['Gegarte Zutaten',...preparedProtein]]);
     return steps;
   }
   if (family === 'omelette') {
     if (proteinStep) steps.push(proteinStep);
-    steps.push([`Gemüse klein schneiden. ${oilInstruction} Bei mittlerer Hitze 6–8 Minuten anbraten. Mit Salz abschmecken.`, {...heat,...seasoning}]);
-    steps.push([`Eier verquirlen und über das Gemüse gießen. Zugedeckt bei kleiner Hitze garen, bis das Ei vollständig gestockt ist. ${proteinStep ? 'Gegartes Fleisch oder Fisch darauf verteilen. ' : ''}${finish}`, {egg:3,...extra}, ['Gebratenes Gemüse', ...priorProtein]]);
+    steps.push([statements(vegetables,beanCook,spicePrep,fry,'Bei mittlerer Hitze 6–8 Minuten anbraten.',season),{...heat,...seasoning}]);
+    steps.push([statements('Die Eier verquirlen und über das Gemüse gießen. Bei kleiner Hitze zugedeckt garen, bis das Ei vollständig gestockt ist.',
+      addProtein&&addProtein+' darauf verteilen.',afterCook,'Servieren.'),{egg:3,...extra},['Gebratenes Gemüse',...preparedProtein]]);
     return steps;
   }
   if (family === 'oven') {
-    steps.push([`Ofen auf 210 °C Ober-/Unterhitze vorheizen. Gemüse in mundgerechte Stücke schneiden, mit Öl und Salz mischen und auf dem Blech 25–30 Minuten rösten. Einmal wenden.${Object.keys(spices).length ? ` Mit ${ingredientNames(spices)} würzen.` : ''}`, {...heat,...seasoning}]);
-    if (proteinStep) steps.push(proteinStep);
-    steps.push([`Das Ofengemüse anrichten.${proteinStep ? ' Gebratenen Fisch oder Fleisch dazu servieren.' : ''} ${finish}`, extra, ['Geröstetes Gemüse', ...priorProtein]]);
+    steps.push([statements('Den Ofen auf 210 °C Ober-/Unterhitze vorheizen.',vegetables,beanCook,spicePrep,
+      'Die vorbereiteten Zutaten mit Olivenöl und Salz mischen.',
+      Object.keys(spices).some(id=>id!=='salt')?'Mit den übrigen Gewürzen abschmecken.':'',
+      'Auf einem Blech verteilen und 25–30 Minuten rösten. Zwischendurch einmal wenden.'),{...heat,...seasoning}]);
+    if(proteinStep) steps.push(proteinStep);
+    steps.push([statements('Das Ofengemüse anrichten.',addProtein&&addProtein+' dazu servieren.',afterCook),extra,['Geröstetes Gemüse',...preparedProtein]]);
     return steps;
   }
-  if (family === 'potato') steps.push(['Kartoffeln in kleine Würfel schneiden. In Wasser etwa 10 Minuten vorgaren und abgießen.', {potato:270}]);
-  if (proteinStep) steps.push(proteinStep);
-  steps.push([`Gemüse waschen und schneiden, Hülsenfrüchte aus der Dose abspülen. ${oilInstruction}${family === 'potato' ? 'Vorgegarte Kartoffeln dazugeben und rund 10 Minuten braten.' : 'Etwa 10 Minuten garen und dabei umrühren.'} Mit Salz${Object.keys(spices).length ? ` und ${ingredientNames(spices)}` : ''} würzen.`, {...heat,...seasoning}, family === 'potato' ? ['Vorgegarte Kartoffeln'] : []]);
-  steps.push([`${proteinStep ? 'Gegarten Fisch oder Fleisch in der Pfanne kurz erwärmen. ' : ''}${finish}`, extra, ['Pfannenmischung', ...priorProtein]]);
+  if(family==='potato') steps.push(['Die Kartoffeln in kleine Würfel schneiden. In Wasser etwa 10 Minuten vorgaren und abgießen.', {potato:270}]);
+  if(proteinStep) steps.push(proteinStep);
+  steps.push([statements(vegetables,beanCook,spicePrep,fry,family==='potato'
+    ?'Die vorgegarten Kartoffeln dazugeben und rund 10 Minuten braten.'
+    :'Etwa 10 Minuten garen und dabei umrühren.',season),{...heat,...seasoning},family==='potato'?['Vorgegarte Kartoffeln']:[]]);
+  steps.push([statements(addProtein&&addProtein+' in der Pfanne kurz erwärmen.',afterCook,'Abschmecken und servieren.'),extra,['Pfannenmischung',...preparedProtein]]);
   return steps;
 }
 

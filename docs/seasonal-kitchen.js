@@ -15,14 +15,14 @@ const seasonalMenus = [
 ];
 
 const seasonalStyles = [
-  ['Gefüllte Ofenkartoffel','potato',210,'Kartoffel ganz weich garen, längs öffnen und mit der Mischung füllen.','remy-family-potato.webp',45],
+  ['Gefüllte Ofenkartoffel','potato',210,'Die Kartoffel im Ofen weich backen, längs aufschneiden und mit der vorbereiteten Mischung füllen.','remy-family-potato.webp',45],
   ['Knusperbrot','bread',90,'Das Brot toasten und die warme Mischung darauf verteilen.','remy-family-wrap.webp',30],
   ['Polenta-Taler','remyPolenta',65,'Polenta nach Packungsangabe garen, flach verstreichen, etwas abkühlen lassen, in Taler schneiden und in einer beschichteten Pfanne anrösten. Die Mischung dazu servieren.','remy-family-pan.webp',45],
   ['Couscous-Salat','couscous',65,'Couscous nach Packungsangabe quellen und abkühlen lassen. Mit der etwas abgekühlten Mischung vermengen.','remy-family-couscous.webp',35],
   ['Quinoa-Suppe','quinoa',55,'Quinoa nach Packungsangabe garen. Mit der Mischung und 250 ml Wasser pro Portion aufkochen und kurz ziehen lassen.','remy-family-soup.webp',40],
   ['Überbackene Pasta','pasta',70,'Nudeln garen, mit der Mischung in eine Form schichten und mit zerbröseltem Brot bei 200 °C rund 12 Minuten goldbraun backen.','remy-family-pasta.webp',45,{bread:20}],
   ['Reis-Tortilla','tortilla',1,'Vollkornreis nach Packungsangabe garen. Reis und Mischung auf die erwärmte Tortilla geben, Seiten einschlagen und rollen.','remy-family-wrap.webp',40,{rice:45}],
-  ['Reisnudelsuppe','noodles',65,'Reisnudeln nach Packungsangabe garen. Die Mischung mit 300 ml Wasser pro Portion kurz aufkochen und über die Nudeln schöpfen.','remy-family-soup.webp',35],
+  ['Reisnudelsuppe','noodles',65,'Reisnudeln nach Packungsangabe garen. Die vorbereitete Mischung mit 300 ml Wasser pro Portion aufkochen und über die gegarten Nudeln geben.','remy-family-soup.webp',35],
   ['Ofenfrittata','egg',2,'Eier verquirlen, mit der Mischung in eine kleine ofenfeste Form geben und bei 180 °C backen, bis das Ei vollständig gestockt ist.','remy-family-omelette.webp',40],
   ['Herzhafter Haferbrei','oatsGF',60,'Haferflocken mit Wasser unter Rühren weich kochen. Die Mischung auf den warmen Brei geben.','remy-family-stew.webp',30],
 ];
@@ -50,9 +50,14 @@ seasonalMenus.forEach(([region,profiles,finish],regionIndex)=>{
         steps.push(['Rote Linsen abspülen und nach Packungsangabe weich garen.',{lentil:vegetables.lentil}]);
         delete vegetables.lentil;
       }
-      const produce = ingredientNames(vegetables);
-      steps.push([`Für die Mischung ${produce} vorbereiten. Gemüse klein schneiden, Hülsenfrüchte aus der Dose abtropfen lassen. Alles in Olivenöl bei mittlerer Hitze garen, bis das Gemüse weich ist. Enthält die Mischung Erbsen, diese zuerst nach Packungsangabe vollständig garen. Mit Salz würzen.`,{...vegetables,oil:7,salt:.45}]);
-      steps.push([('Die Würzzutaten vorbereiten und unter die Mischung rühren.'+(finish.lemon || finish.lime ? ' Von der Zitrusfrucht nur den Saft verwenden.' : ''))+(protein?' Das gegarte Fleisch oder den Fisch zugeben.':'')+(mix.lentil?' Die gegarten Linsen unterheben.':''),finish,['Gegarte Mischung']]);
+      const prep=prepVegetables(vegetables);
+      const names=ingredientNames(vegetables);
+      const fry=names ? `Olivenöl in einer Pfanne erhitzen. ${firstUpper(names)} hineingeben und bei mittlerer Hitze garen. Mit Salz würzen.` : '';
+      steps.push([[prep,fry].filter(Boolean).join(' ') || 'Olivenöl erwärmen und leicht salzen.',{...vegetables,oil:7,salt:.45}]);
+      const proteinKey=keyOf(mix,freshProtein);
+      const proteinText=proteinKey ? (['salmon','cod'].includes(proteinKey)?'Das gebratene Fischfilet dazugeben.':'Das gegarte Fleisch unterheben.') : '';
+      const finishText=[seasoningPrep(finish),finishDirections(finish),proteinText,mix.lentil?'Die gegarten Linsen unterheben.':''].filter(Boolean).join(' ');
+      steps.push([finishText,finish,['Gegarte Mischung']]);
       steps.push([last,{[base]:amount,...extra},['Gewürzte Mischung']]);
       addExpansionRecipe({id:`remy-season-${regionIndex}-${profileIndex}-${styleIndex}`,title:`${style} mit ${name}${suffix}`,time,kind:'meal',steps,asset,sharedPhoto:true,cuisine:region});
     });
@@ -77,13 +82,13 @@ const snackPairs = [
   ['Apfel, Blaubeere und Tahini',{apple:80,blueberries:60,tahini:10}],
 ];
 const snackStyles = [
-  ['Skyrbecher',{skyrLF:140},'Obst klein schneiden und mit den übrigen Zutaten auf dem Skyr schichten.','food-skyr-bowl.webp',8],
-  ['Joghurtglas',{yogurtLF:135,oatsGF:20},'Haferflocken trocken rösten und abkühlen lassen. Mit Joghurt und der klein geschnittenen Mischung schichten.','food-apple-yogurt.webp',12],
-  ['Reiswaffelbissen',{riceCake:2},'Die Mischung klein schneiden und auf zwei Reiswaffeln verteilen.','remy-snack-choco-rice-cakes.webp',8],
+  ['Skyrbecher',{skyrLF:140},'Obst klein schneiden und mit den übrigen Zutaten und dem Skyr in ein Glas schichten.','food-skyr-bowl.webp',8],
+  ['Joghurtglas',{yogurtLF:135,oatsGF:20},'Haferflocken trocken rösten und abkühlen lassen. Mit Joghurt und den klein geschnittenen Zutaten schichten.','food-apple-yogurt.webp',12],
+  ['Reiswaffelbissen',{riceCake:2},'Größere Zutaten klein schneiden und den Belag auf zwei Reiswaffeln verteilen.','remy-snack-choco-rice-cakes.webp',8],
   ['Süßer Toast',{bread:55},'Brot rösten und mit der fein geschnittenen Mischung belegen.','food-pb-banana-toast.webp',10],
   ['Warmes Porridge',{oatsGF:40},'Haferflocken mit Wasser zu Brei kochen. Obst und übrige Zutaten unterrühren.','food-apple-porridge.webp',12],
   ['Schichtdessert',{yogurtLF:120,biscuits:20},'Kekse zerbröseln. Mit Joghurt und der klein geschnittenen Mischung in ein Glas schichten.','remy-snack-berry-biscuit-yogurt.webp',10],
-  ['Dünner Pfannkuchen',{egg:1,flour:35},'Ei und Mehl mit einem Schluck Wasser verrühren. In einer beschichteten Pfanne von beiden Seiten vollständig durchbacken und mit der Mischung belegen.','food-blueberry-pancakes.webp',18],
+  ['Dünner Pfannkuchen',{egg:1,flour:35},'Ei und Mehl mit einem Schluck Wasser verrühren. In einer beschichteten Pfanne von beiden Seiten vollständig durchbacken und mit den vorbereiteten Zutaten belegen.','food-blueberry-pancakes.webp',18],
   ['Hafer-Crumble',{oatsGF:30,oil:5},'Mischung klein schneiden und in eine Ofenform geben. Haferflocken mit Öl mischen und darüberstreuen. Bei 190 °C etwa 15 Minuten backen.','food-warm-apple-walnut.webp',25],
   ['Süßer Miniwrap',{tortilla:1},'Tortilla trocken erwärmen, mit der klein geschnittenen Mischung belegen, einrollen und in kleine Stücke schneiden.','remy-snack-banana-choco-wrap.webp',10],
   ['Mixer-Shake',{yogurtLF:150},'Alles mit einem kleinen Schluck kaltem Wasser cremig mixen.','food-berry-smoothie.webp',7],
@@ -91,6 +96,6 @@ const snackStyles = [
 snackPairs.forEach(([label,mix],i)=>snackStyles.forEach(([style,base,instruction,asset,time],j)=>{
   const amounts = {...base};
   for (const [id,qty] of Object.entries(mix)) amounts[id] = (amounts[id] ?? 0) + qty;
-  const prep = mix.lemon || mix.lime ? 'Zitrusfrucht auspressen und nur den Saft verwenden. ' : '';
+  const prep = mix.lemon ? 'Die Zitrone auspressen und den Saft für den Belag verwenden. ' : mix.lime ? 'Die Limette auspressen und den Saft für den Belag verwenden. ' : '';
   addExpansionRecipe({id:`remy-new-snack-${i}-${j}`,title:`${style} mit ${label}`,time,kind:'snack',steps:[[prep+instruction,amounts]],asset,sharedPhoto:true,cuisine:'International',flavor:'sweet'});
 }));

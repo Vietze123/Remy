@@ -370,3 +370,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media(prefers-reduced-motion:reduce) {
   .recipe-card.swipe-dragging { transform:none!important; }
 }
+
+.card-ingredients {
+  display:grid; align-content:center; gap:9px; min-height:108px; padding:16px 18px;
+  background:linear-gradient(120deg,#ece6f6,#f5e3eb); border-bottom:1px solid var(--line);
+  color:var(--ink);
+}
+.card-ingredients strong { color:var(--dusk); font-size:.8rem; }
+.card-ingredients ul { display:flex; flex-wrap:wrap; gap:7px; list-style:none; margin:0; padding:0; }
+.card-ingredients li { background:var(--paper); border:1px solid var(--line); border-radius:999px; padding:4px 9px; font-size:.8rem; }
+.fitness-result:not(:has(.fitness-photo)) { grid-template-columns:minmax(0,1fr); }
+@media(max-width:600px) {
+  .card-ingredients { min-height:92px; padding:12px; }
+}

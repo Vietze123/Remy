@@ -279,7 +279,7 @@ function fitnessResult(item, remaining) {
     ? [`${NUTRIENTS[i][0]} +${fmt(item.nutrients[i]-value)} ${NUTRIENTS[i][1]}`] : []);
   const category = item.portion || (item.kind === 'snack' ? 'Snack' : 'Hauptgericht');
   return `<article class="planner-result fitness-result">
-    <img class="fitness-photo" src="${photo(item, 200)}" alt="" width="76" height="76" loading="lazy" decoding="async">
+    ${recipePhotoImage(item,{width:200,className:"fitness-photo",decorative:true,lazy:true})}
     <div class="fitness-result-body"><strong>${item.title}</strong><p>${category} · ${resultMacros(item)}</p>
       ${over.length ? `<p class="fit-over">Über deinem Restwert: ${over.join(' · ')}</p>` : ''}
       <div class="routine-actions">${item.id ? `<button class="cook-secondary" data-planner-recipe="${item.id}" data-planner-back="fitness">Rezept ansehen</button>` : ''}

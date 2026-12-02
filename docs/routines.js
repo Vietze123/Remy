@@ -47,7 +47,7 @@ function toggleFavorite(id,button) {
 function openFavorites() {
   const entries = state.favorites.map(recipeById);
   openModal(`<h2>Favoriten</h2>${entries.length ? entries.map(recipe => `<article class="planner-result fitness-result">
-    <img class="fitness-photo" src="${photo(recipe,200)}" alt="" loading="lazy">
+    ${recipePhotoImage(recipe,{width:200,className:"fitness-photo",decorative:true,lazy:true})}
     <div class="fitness-result-body"><strong>${recipe.title}</strong><p>${timeLabel(recipe)}</p>
     <button class="cook-secondary" data-planner-recipe="${recipe.id}" data-planner-back="favorites">Rezept ansehen</button></div></article>`).join('')
     : '<p>Speichere ein Rezept in seiner Detailansicht. Hier findest du deine Favoriten wieder.</p>'}`);
@@ -286,7 +286,7 @@ function renderDailyBalance() {
         }
         const item = nutritionItem(entry.id);
         const portions = entry.portions === 1 ? 'Portion' : 'Portionen';
-        return `<li class="planner-result fitness-result"><img class="fitness-photo" src="${photo(item,200)}" alt="" loading="lazy">
+        return `<li class="planner-result fitness-result">${recipePhotoImage(item,{width:200,className:"fitness-photo",decorative:true,lazy:true})}
           <div class="fitness-result-body"><strong>${item.title}</strong><p>${fmt(entry.portions)} ${portions} · ${fmt(item.nutrients[0]*entry.portions)} kcal</p>
           <button class="cook-secondary" data-log-remove="${entry.key}" aria-label="Eintrag für ${item.title} entfernen">Entfernen</button></div></li>`;
       }).join('')}</ul>` : '<p>Heute ist noch kein Gericht oder Lebensmittel eingetragen. Tippe in einem Rezept, im Kochmodus oder bei einem Fitness-Vorschlag auf „Gegessen“.</p>'}
